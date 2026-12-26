@@ -80,6 +80,10 @@ pub fn gone(paths: Vec<PathBuf>, wait: Duration) -> BTreeSet<PathBuf> {
     gone_by(paths, wait, |p| p.exists())
 }
 fn gone_by(paths: Vec<PathBuf>, wait: Duration, exists: fn(&Path) -> bool) -> BTreeSet<PathBuf> {
+    each(paths, wait, exists).into_iter().filter(|f| !f.1).map(|f| f.0).collect()
+}
+/// Ask about every file. Those that did not answer after `wait` are left out.
+pub fn each<T: Send + 'static>(paths: Vec<PathBuf>, wait: Duration, ask: fn(&Path) -> T) -> BTreeMap<PathBuf, T> {
     let mut places: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
     for p in paths {
         places.entry(p.components().take(3).collect()).or_default().push(p);
@@ -87,7 +91,7 @@ fn gone_by(paths: Vec<PathBuf>, wait: Duration, exists: fn(&Path) -> bool) -> BT
     let (tx, rx) = channel();
     for all in places.into_values() {
         let tx = tx.clone();
-        std::thread::spawn(move || all.into_iter().filter(|p| !exists(p)).try_for_each(|p| tx.send(p)));
+        std::thread::spawn(move || all.into_iter().try_for_each(|p| tx.send((p.clone(), ask(&p)))));
     }
     drop(tx);
     let end = Instant::now() + wait;

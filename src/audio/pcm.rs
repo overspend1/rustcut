@@ -1,5 +1,6 @@
+use crate::audio::bank::Seat;
 use crate::audio::repair::repair;
-use crate::audio::{Bands, Bank, Heard, Mixer, bands};
+use crate::audio::{Bands, Heard, Mixer, bands};
 use crate::media::{cache_dir, ffmpeg, inside, no_start, open};
 use crate::model::*;
 use memmap2::{Mmap, MmapMut};
@@ -106,11 +107,11 @@ pub fn decode(path: &Path, how: Heard, channels: u8, repairs: &[Repair]) -> Resu
 }
 
 /// The mix of a timeline that lies in another one. `path` says what is heard in there, `q` is that timeline.
-pub(super) fn mixed(bank: &Bank, q: &Project, path: &Path, how: Heard, channels: u8, repairs: &[Repair]) -> Result<Pcm, String> {
+pub(super) fn mixed(seat: &Seat, q: &Project, path: &Path, how: Heard, channels: u8, repairs: &[Repair]) -> Result<Pcm, String> {
     let files: Vec<Stamp> = q.media.iter().filter(|m| !m.is_line()).filter_map(|m| stamp(&m.path).ok()).collect();
     let plain = Heard { repairs: 0, ..how };
     if how.repairs != 0 {
-        return repaired((path, &files), how, channels, repairs, &|| mixed(bank, q, path, plain, channels, &[]));
+        return repaired((path, &files), how, channels, repairs, &|| mixed(seat, q, path, plain, channels, &[]));
     }
     cached((path, &files), how, channels, |part, count| {
         // A file that is missing is silent, the others are heard as on the timeline. An export says so before it begins.
@@ -119,7 +120,7 @@ pub(super) fn mixed(bank: &Bank, q: &Project, path: &Path, how: Heard, channels:
         let clips = q.tracks.iter_mut().flat_map(|t| &mut t.clips);
         clips.filter(|c| c.media().is_some_and(|m| gone.contains(&m))).for_each(|c| c.muted = true);
         let q = &q;
-        let _all = bank.wait_all(q, &AtomicBool::new(false))?;
+        let _all = seat.aside(|| seat.bank.wait_all(q, &AtomicBool::new(false)))?;
         let say = |e: std::io::Error| crate::model::plain(&e);
         // 60 s after the last heard sound, so echoes can end
         let heard = q.tracks.iter().filter(|t| q.hears(t)).flat_map(|t| &t.clips).filter(|c| q.sounds(c)).map(|c| c.end()).max();
@@ -136,7 +137,7 @@ pub(super) fn mixed(bank: &Bank, q: &Project, path: &Path, how: Heard, channels:
             while at < end {
                 let n = (end - at).min(SR / 2) as usize;
                 let now = &mut block[..n * count];
-                mixer.mix_to(q, bank, at, 1, now, count);
+                mixer.mix_to(q, &seat.bank, at, 1, now, count);
                 top = now.iter().fold(top, |a, v| a.max(v.abs()));
                 let out: Vec<i16> = now.iter().map(|v| (v / gain * 32768.0).round() as i16).collect();
                 std::io::Write::write_all(&mut f, bytemuck::cast_slice(&out)).map_err(say)?;
