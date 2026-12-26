@@ -1,4 +1,6 @@
 mod actions;
+#[cfg(test)]
+mod agree_tests;
 mod alike;
 mod app;
 mod captions;
@@ -35,6 +37,7 @@ mod settings;
 mod source;
 mod spectrum;
 mod speech;
+mod templates;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -43,6 +46,7 @@ mod timeline;
 mod tracing;
 mod transport;
 mod trouble;
+mod tutorial;
 mod updating;
 mod widgets;
 pub(crate) use widgets::clock;

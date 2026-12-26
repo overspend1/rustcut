@@ -35,6 +35,12 @@ const NEWER: &str = "this project was made with a newer rustcut";
 
 impl Project {
     pub fn save(&self, path: &Path) -> Result<(), String> {
+        let text = self.text()?;
+        replace_file(path, text.as_bytes()).map_err(|e| tf!("could not save {}: {}", path.display(), plain(&e)))
+    }
+
+    /// what a project file has in it
+    pub fn text(&self) -> Result<String, String> {
         let p = self.packed();
         let mut text = serde_json::to_string(&p).map_err(|e| e.to_string())?;
         // Older versions can not read these. With the number they say "made with a newer rustcut" and not "no project".
@@ -47,9 +53,10 @@ impl Project {
         let says = self.all_tracks().flat_map(|t| &t.clips).any(says);
         let sounds = ["\"Isolate\"", "\"Aged\""].iter().any(|fx| text.contains(&format!("\"fx\":{{{fx}")));
         let needs = match () {
-            _ if self.media.iter().any(|m| m.cams) => CAMERAS,
-            _ if sounds => CUT_OUT,
-            _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.hides_background()) => CUT_OUT,
+            _ if self.media.iter().any(|m| m.cams) => TEMPLATE,
+            _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.opening.is_some()) => TEMPLATE,
+            _ if sounds => CLEANED,
+            _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.hides_background()) => CLEANED,
             _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.stretches()) => STRETCHED,
             _ if says || self.media.iter().any(|m| !m.traces.is_empty()) => TRACED,
             _ if self.media.iter().any(|m| m.credit.as_ref().is_some_and(|c| c.licence != Licence::Zero)) => TRACED,
@@ -62,24 +69,32 @@ impl Project {
         if p.version < needs {
             text = serde_json::to_string(&Project { version: needs, ..p }).map_err(|e| e.to_string())?;
         }
-        replace_file(path, text.as_bytes()).map_err(|e| tf!("could not save {}: {}", path.display(), plain(&e)))
+        Ok(text)
     }
 
     pub fn load(path: &Path) -> Result<Project, String> {
+        // whoever opened it has gone to this computer already
+        away::computer(path).iter().for_each(|c| away::allow(c));
         let text = std::fs::read_to_string(path).map_err(|e| tf!("could not open {}: {e}", path.display()))?;
-        let newer = |v: &serde_json::Value| v["version"].as_u64().is_some_and(|v| v > VERSION as u64);
-        let mut p: Project = serde_json::from_str(&text).map_err(|e| {
-            if serde_json::from_str(&text).is_ok_and(|v| newer(&v)) {
-                return NEWER.into();
-            }
-            tf!("{} is not a rustcut project: {e}", path.display())
-        })?;
-        p.check().map_err(|e| if e == NEWER { e } else { format!("{} {e}", path.display()) })?;
-        // more is only written for older versions, see `save`
-        p.version = if p.open == 0 { 1 } else { LINES };
+        let mut p = Project::read(&text, &path.display().to_string())?;
         if let Some(dir) = path.parent() {
             p.relink(dir);
         }
+        Ok(p)
+    }
+
+    /// the text of a project file that is called `name`
+    pub fn read(text: &str, name: &str) -> Result<Project, String> {
+        let newer = |v: &serde_json::Value| v["version"].as_u64().is_some_and(|v| v > VERSION as u64);
+        let mut p: Project = serde_json::from_str(text).map_err(|e| {
+            if serde_json::from_str(text).is_ok_and(|v| newer(&v)) {
+                return NEWER.into();
+            }
+            tf!("{} is not a rustcut project: {e}", name)
+        })?;
+        p.check().map_err(|e| if e == NEWER { e } else { format!("{name} {e}") })?;
+        // more is only written for older versions, see `save`
+        p.version = if p.open == 0 { 1 } else { LINES };
         Ok(p)
     }
 
@@ -98,6 +113,8 @@ impl Project {
             .any(|m| !ok(m.dur, 0.0, 1e7) || (m.video && (m.w == 0 || m.h == 0 || m.w > 32768 || m.h > 32768)));
         p.media.iter_mut().for_each(|m| m.parts.retain(|x| ok(x.from, 0.0, 1e7) && ok(x.to, x.from, 1e7)));
         p.media.iter_mut().for_each(|m| m.beats.tidy());
+        p.media.iter_mut().filter(|m| !m.matrix.is_empty()).for_each(|m| m.matrix = matrix(&m.matrix).into());
+        p.hold();
         p.tidy_traces();
         p.media.iter_mut().filter_map(|m| m.credit.as_mut()).for_each(|c| c.tidy());
         p.next_id = p.next_id.max(p.media.iter().map(|m| m.id).max().map_or(0, |top| top.saturating_add(1)));
@@ -201,6 +218,7 @@ impl Project {
                 c.marks.retain(|m| (-FAR..FAR).contains(&m.t) && (0..FAR).contains(&m.len));
                 c.marks.truncate(200_000);
                 c.tidy_said();
+                c.opening.iter_mut().for_each(|h| h.tidy(files));
                 tidy_effects(&mut c.effects);
                 tidy_masks(&mut c.masks);
                 c.anims_mut().for_each(Anim::tidy);
@@ -222,7 +240,8 @@ impl Project {
     /// /old/film/shots/a.mp4 is looked for as film/shots/a.mp4, shots/a.mp4 and a.mp4.
     pub fn relink(&mut self, dir: &Path) -> usize {
         let mut found = 0;
-        for m in self.media.iter_mut().filter(|m| !m.is_line() && !m.path.exists()) {
+        let gone = away::gone(self.media.iter().filter(|m| !m.is_line()).map(|m| m.path.clone()).collect(), away::PATIENCE);
+        for m in self.media.iter_mut().filter(|m| !m.is_line() && gone.contains(&m.path)) {
             // split by hand, a Windows path has to resolve on any system
             let full = m.path.to_string_lossy().into_owned();
             let parts: Vec<&str> = full.split(['/', '\\']).filter(|s| !s.is_empty() && *s != ".." && !s.contains(':')).collect();

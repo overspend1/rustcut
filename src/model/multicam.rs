@@ -63,11 +63,16 @@ impl Project {
     /// What a compound clip shows: its timeline, of several cameras only the chosen one.
     pub fn inside_seen(&self, m: &Media, camera: Option<Id>) -> Option<Project> {
         let mut p = self.inside(m)?;
-        let all = self.cameras(m);
-        if let Some(on) = all.iter().find(|s| Some(s.track) == camera).or(all.first()) {
-            p.tracks.iter_mut().filter(|t| films(t) && t.id != on.track).for_each(|t| t.hide = true);
-        }
+        p.see_camera(camera);
         Some(p)
+    }
+
+    /// In the open timeline of a multicam clip hide all cameras but this one, or but the first.
+    pub fn see_camera(&mut self, camera: Option<Id>) {
+        let all = self.media(self.open).map(|m| self.cameras(m)).unwrap_or_default();
+        if let Some(on) = all.iter().find(|s| Some(s.track) == camera).or(all.first()) {
+            self.tracks.iter_mut().filter(|t| films(t) && t.id != on.track).for_each(|t| t.hide = true);
+        }
     }
 
     /// Of the timeline of a multicam clip leave only what is seen and heard of it, to take it apart.

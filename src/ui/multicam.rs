@@ -3,12 +3,9 @@ use crate::audio::{Lost, Shows, Voices, clearness, sync_all};
 use crate::model::*;
 use crate::render::Renderer;
 use crate::ui::inspector::{Sel, row};
-use crate::ui::thumbs::Strip;
 use crate::ui::widgets::{self, big, choice, dropdown, elide, icons, item, main, ring, tip, toggle, window};
 use crate::ui::{Action, Editor, Msg, library, theme};
-use eframe::egui::{
-    self, Align2, Color32, CornerRadius, Mesh, Painter, Rangef, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
-};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Painter, Rangef, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -234,14 +231,14 @@ impl Editor {
         self.multicam.make.iter_mut().for_each(|m| m.done = done.clone());
     }
 
-    /// The small picture a clip of several cameras has at its frame `k`: that of the file of the camera, and which second of it.
-    fn camera_strip(&self, c: &Clip, m: &Media, camera: usize, k: i64) -> Option<(&Strip, f64)> {
+    /// The file that a camera has at frame `k` of a multicam clip, and which second of it.
+    fn camera_file(&self, c: &Clip, m: &Media, camera: usize, k: i64) -> Option<(&Media, f64)> {
         let line = &m.line.as_ref()?.0;
         let on = self.p.cameras(m).get(camera)?.track;
         let t = line.tracks.iter().find(|t| t.id == on)?;
         let f = self.p.frame_inside(c, m, k)?;
         let c = &t.clips[t.at(f)?];
-        Some((self.strip_of(self.p.media_of(c)?)?, c.source_at((f - c.start) as f64, line.fps)))
+        Some((self.p.media_of(c)?, c.source_at((f - c.start) as f64, line.fps)))
     }
 }
 
@@ -788,24 +785,34 @@ fn name_tag(paint: &Painter, at: Rect, i: usize, a: &Angle, on: bool) {
 pub fn thumbs(ed: &Editor, paint: &Painter, c: &Clip, m: &Media, rect: Rect, seen: Rangef, scale: f32) {
     let Some(on) = ed.p.camera_of(c) else { return };
     let end = rect.right().min(seen.max);
-    let mut x = rect.left();
+    let files = m.line.iter().flat_map(|l| &l.0.tracks).flat_map(|t| &t.clips).filter_map(|c| ed.p.media_of(c));
+    let usual = files.filter(|m| m.video).find_map(|m| ed.strip_of(m)).map_or(1.8, |s| s.aspect) * rect.height();
+    if usual < 1.0 {
+        return;
+    }
+    let mut x = rect.left() + ((seen.min - rect.left()) / usual).floor().max(0.0) * usual;
     while x < end {
         let k = ((x - rect.left()) / scale) as i64;
-        let Some((strip, secs)) = ed.camera_strip(c, m, on, k) else {
-            x += rect.height();
+        let file = ed.camera_file(c, m, on, k).and_then(|(m, secs)| Some((m, secs, ed.strip_of(m)?.aspect * rect.height())));
+        let Some((file, secs, wide)) = file.filter(|f| f.2 >= 1.0) else {
+            x += usual;
             continue;
         };
-        let wide = (rect.height() * strip.aspect).max(1.0);
-        if x + wide >= seen.min {
-            let mut uv = strip.uv(secs);
-            let to = (x + wide).min(rect.right());
+        let to = (x + wide).min(rect.right());
+        let span = (wide / scale) as f64 / ed.p.fps.f64() * c.speed / 4.0;
+        if let Some((tex, mut uv)) = ed.picture_of(file, secs, span, to.min(seen.max) - x.max(seen.min)) {
             uv.max.x = uv.min.x + uv.width() * (to - x) / wide;
-            let mut mesh = Mesh::with_texture(strip.tex.id());
-            mesh.add_rect_with_uv(Rect::from_min_max(pos2(x, rect.top()), pos2(to, rect.bottom())), uv, Color32::WHITE);
-            paint.add(mesh);
+            paint.image(tex, Rect::from_min_max(pos2(x, rect.top()), pos2(to, rect.bottom())), uv, Color32::WHITE);
         }
         x += wide;
     }
+}
+
+/// The colour of a clip at its frame `k` for the overview, None while its pictures are made.
+pub fn colour(ed: &Editor, c: &Clip, k: f64) -> Option<Color32> {
+    let m = ed.p.media_of(c)?;
+    let (file, secs) = ed.camera_file(c, m, ed.p.camera_of(c)?, k as i64)?;
+    Some(ed.strip_of(file)?.color(secs))
 }
 
 /// what a piece is called on the timeline: the camera it shows, with its number
@@ -859,9 +866,11 @@ pub fn tab(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
             let at = Rect::from_min_size(line.min + vec2(i as f32 * (wide + 6.0), 0.0), vec2(wide, high));
             let paint = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
             paint.rect_filled(at, theme::ROUND, theme::BACK);
-            if let Some((s, secs)) = ed.camera_strip(c, m, n, k) {
-                let h = (at.width() / s.aspect).min(at.height());
-                paint.image(s.tex.id(), Rect::from_center_size(at.center(), vec2(h * s.aspect, h)), s.uv(secs), Color32::WHITE);
+            if let Some((file, secs)) = ed.camera_file(c, m, n, k) {
+                if let Some(((tex, uv), s)) = ed.picture_of(file, secs, 0.0, at.width()).zip(ed.strip_of(file)) {
+                    let h = (at.width() / s.aspect).min(at.height());
+                    paint.image(tex, Rect::from_center_size(at.center(), vec2(h * s.aspect, h)), uv, Color32::WHITE);
+                }
             } else if !p.filmed_at(c, a.track, k) {
                 paint.text(at.center() - vec2(0.0, 8.0), Align2::CENTER_CENTER, t!("No picture here"), theme::SMALL, theme::DIM);
             }

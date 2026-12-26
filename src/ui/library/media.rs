@@ -1,3 +1,4 @@
+use crate::lock::Mutex;
 use crate::model::*;
 use crate::ui::widgets::{self, big, chip, choice, drop_frame, dropdown, elide, ghost, grid, icons, main, modal, ring, seen};
 use crate::ui::workspace::Panel;
@@ -5,7 +6,7 @@ use crate::ui::{Action, Ask, Editor, Swap, theme};
 use eframe::egui::{self, Align2, Color32, Painter, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -81,7 +82,7 @@ pub fn bin(ed: &mut Editor, ui: &mut Ui, sound: bool) {
     let id = egui::Id::unique(("media bin", sound));
     let mut view: View = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     view.check(ed);
-    let none = !ed.p.media.iter().any(|m| !sound || is_sound(m));
+    let none = !ed.p.media.iter().any(|m| (!sound || is_sound(m)) && !ed.p.stands_in(m.id));
     if !none || sound {
         tools(ed, ui, &mut view, sound, none);
         ui.add_space(4.0);
@@ -211,7 +212,8 @@ fn empty(ed: &mut Editor, ui: &mut Ui, sound: bool) {
 
 fn items(ed: &Editor, ui: &mut Ui, view: &View, sound: bool) -> Option<Do> {
     let word = view.filter.trim().to_lowercase();
-    let mut files: Vec<&Media> = ed.p.media.iter().filter(|m| (!sound || is_sound(m)) && m.name.to_lowercase().contains(&word)).collect();
+    let mut files: Vec<&Media> =
+        ed.p.media.iter().filter(|m| (!sound || is_sound(m)) && !ed.p.stands_in(m.id) && m.name.to_lowercase().contains(&word)).collect();
     match view.sort {
         Sort::Added => {}
         Sort::Name => files.sort_by_cached_key(|m| m.name.to_lowercase()),
@@ -240,6 +242,7 @@ fn item(ed: &Editor, ui: &mut Ui, m: &Media, missing: bool, list: bool, rect: Re
     let id = egui::Id::unique(("media", m.id));
     let r = ui.interact(rect, id, Sense::click_and_drag());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, m.shown()));
+    crate::ui::tutorial::spot(ui, ("file", m.id), rect);
     let over = r.contains_pointer();
     let paint = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     if over && list {
@@ -375,7 +378,8 @@ pub fn picture(ed: &Editor, paint: &Painter, rect: Rect, m: &Media, at: Option<f
             let k = (rect.width() / s.aspect).min(rect.height());
             // without mouse a moment from inside the file, the first frame is often black
             let secs = at.unwrap_or(0.1) as f64 * m.dur;
-            paint.image(s.tex.id(), Rect::from_center_size(rect.center(), vec2(k * s.aspect, k)), s.uv(secs), Color32::WHITE);
+            let (tex, uv) = ed.picture_of(m, secs, m.dur / rect.width() as f64, rect.width()).unwrap_or((s.tex.id(), s.uv(secs)));
+            paint.image(tex, Rect::from_center_size(rect.center(), vec2(k * s.aspect, k)), uv, Color32::WHITE);
         }
     } else {
         wave(ed, paint, rect, m);
@@ -504,7 +508,7 @@ fn details(ed: &Editor, view: &mut View) {
     let n = ed.p.uses(m.id);
     lines.push((t!("Used"), if n == 1 { t!("once").into() } else { tf!("{n} times") }));
     if !m.is_line() {
-        lines.push((t!("File"), m.path.display().to_string()));
+        lines.push((t!("File"), crate::model::away::shown(&m.path).display().to_string()));
     }
     let r = modal(&ed.ctx, "media details", 360.0, |ui| {
         ui.add(egui::Label::new(RichText::new(seen(&m.shown())).heading()).truncate());

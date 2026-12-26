@@ -26,6 +26,8 @@ pub enum Ask {
     /// find a moved file again
     Relink(Id),
     Replace(Swap),
+    /// for the places of a template, the one that is given first
+    Fill(Option<Id>),
 }
 
 /// where another file is shown from now on, with the effects that are there
@@ -123,9 +125,11 @@ pub struct Editor {
     /// where to look for people first
     people_from: i64,
     pub strips: HashMap<PathBuf, Option<Strip>>,
+    pub(super) exact: std::cell::RefCell<crate::ui::thumbs::Exact>,
     pub settings: Settings,
     pub files: crate::ui::files::State,
     pub export: crate::ui::export::State,
+    pub tutorial: crate::ui::tutorial::State,
     pub settings_view: crate::ui::settings::View,
     /// open while there is one
     pub search: Option<crate::ui::search::Search>,
@@ -140,6 +144,10 @@ pub struct Editor {
     pub luts: crate::ui::library::luts::State,
     pub scopes: crate::ui::scopes::State,
     pub freesound: crate::ui::library::freesound::State,
+    /// a text that is typed into in the player
+    pub typing: Option<crate::ui::preview::typing::Typing>,
+    /// a clip was clicked in the player or on the timeline
+    pub clicked: bool,
     /// a command wants this panel on screen
     pub show_panel: Option<crate::ui::workspace::Panel>,
     /// loudness of the whole project, measured again after every change while somebody looks at it
@@ -170,6 +178,7 @@ pub struct Editor {
     /// what the mouse draws in the player
     pub draw: crate::ui::preview::draw::State,
     pub layouts: crate::ui::layouts::State,
+    pub templates: crate::ui::templates::State,
     /// things in videos that are followed
     pub tracing: crate::ui::tracing::State,
     /// the details should show this tab next
@@ -218,7 +227,7 @@ pub struct Editor {
     pub declined: Option<String>,
     looked: Instant,
     /// time of the last key or click
-    busy: f64,
+    pub(super) busy: f64,
     /// they said yes, so they want to hear when it goes wrong
     pub updating: bool,
     /// they also want the restart as soon as it is ready
@@ -268,9 +277,11 @@ impl Editor {
             proxies: Proxies::default(),
             people_from: 0,
             strips: HashMap::new(),
+            exact: Default::default(),
             settings: Settings::load(),
             files: Default::default(),
             export: Default::default(),
+            tutorial: Default::default(),
             settings_view: Default::default(),
             search: None,
             music: Default::default(),
@@ -284,6 +295,8 @@ impl Editor {
             luts: Default::default(),
             scopes: Default::default(),
             freesound: Default::default(),
+            typing: None,
+            clicked: false,
             show_panel: None,
             later: vec![],
             loud: Default::default(),
@@ -302,6 +315,7 @@ impl Editor {
             masking: Default::default(),
             draw: Default::default(),
             layouts: Default::default(),
+            templates: Default::default(),
             tracing: Default::default(),
             pipette: None,
             open_tab: None,
@@ -544,6 +558,7 @@ impl Editor {
         }
         self.lines = Default::default();
         self.multicam.forget();
+        self.exact.get_mut().forget_all();
         self.music = Default::default(); // what is still being looked for belongs to the other one
         (self.source, self.lit, self.pasting) = (None, None, None);
         self.viewer.expect = None;
@@ -552,7 +567,7 @@ impl Editor {
         self.zoom_fit = true;
     }
     pub fn unsaved(&self) -> bool {
-        *self.p != *self.saved
+        *self.p != *self.saved && !self.only_example()
     }
 
     /// the selection with everything grouped to it
@@ -862,11 +877,21 @@ impl Editor {
         self.spawn(move || Msg::Here(now, Box::new(job())));
     }
 
+    /// Whoever takes a file from another computer by hand knows that computer.
+    fn chosen(&mut self, paths: &[PathBuf]) {
+        paths.iter().filter_map(|p| away::computer(p)).for_each(|c| self.connect(&c));
+    }
+
     /// Files come in one after the other in this order, a few are looked at together. Folders give what is in them.
     pub fn import(&mut self, paths: Vec<PathBuf>, at: Option<Drop>) {
+        self.chosen(&paths);
         let (projects, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| p.extension().is_some_and(|e| e == "rustcut"));
         if let Some(p) = projects.first() {
             self.open(p);
+        }
+        let (files, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| crate::template::is_template(p));
+        if !files.is_empty() {
+            self.add_templates(files);
         }
         let (files, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| luts::is_lut(p));
         if !files.is_empty() {
@@ -1003,6 +1028,7 @@ impl Editor {
             self.say(n);
         }
         self.lines_tick();
+        self.thumbs_tick();
         self.record_tick();
         self.prompter_tick();
         self.music_tick();
@@ -1093,6 +1119,7 @@ impl Editor {
             Msg::Replaced(_, Err(e)) | Msg::Found(_, Err(e)) => self.complain(e),
             Msg::Picked(ask, paths) => {
                 let Some(path) = paths.first().cloned() else { return };
+                self.chosen(&paths);
                 match ask {
                     Ask::Import | Ask::Captions => self.import(paths, None),
                     Ask::Open => self.open(&path),
@@ -1100,6 +1127,7 @@ impl Editor {
                     // it can be another version, so look at it again
                     Ask::Relink(id) => self.spawn_here(move || Msg::Found(id, probe(&path))),
                     Ask::Replace(what) => self.replace_with(what, path),
+                    Ask::Fill(at) => self.fill_places(paths, at),
                 }
             }
         }
@@ -1123,7 +1151,7 @@ impl Editor {
             Msg::Picked(
                 ask,
                 match ask {
-                    Ask::Import => d.pick_files().unwrap_or_default(),
+                    Ask::Import | Ask::Fill(_) => d.pick_files().unwrap_or_default(),
                     Ask::Captions => d.add_filter(t!("Captions"), &crate::export::captions::ENDINGS).pick_files().unwrap_or_default(),
                     Ask::Open => one(project(d).pick_file()),
                     Ask::SaveAs => one(project(d).set_file_name(name).save_file()),
@@ -1135,7 +1163,7 @@ impl Editor {
 }
 
 /// the files in these folders and the folders in them, by name, everything else as it is
-fn unfold(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+pub(super) fn unfold(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     const KNOWN: &str = " mp4 m4v mov mkv webm avi gif ts mts m2ts flv wmv asf 3gp 3g2 mpg mpeg vob mxf ogv dv \
         mp3 m4a aac flac ogg oga opus wma aif aiff wav mka ac3 caf wv \
         jpg jpeg png apng webp bmp tif tiff tga avif heic heif hif cube ";

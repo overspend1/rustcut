@@ -320,6 +320,7 @@ pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, are
                 ed.sel = ids;
             }
         } else if !more {
+            ed.clicked = true;
             ed.sel = ids;
         } else if known {
             ed.sel.retain(|id| !ids.contains(id));

@@ -216,7 +216,7 @@ fn saved_pasted_and_taken_apart() {
     let f = dir.join("a.rustcut");
     p.save(&f).unwrap();
     let text = std::fs::read_to_string(&f).unwrap();
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["version"], CAMERAS);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["version"], TEMPLATE);
     let q = Project::load(&f).unwrap();
     assert_eq!((cuts(&q), &q.tracks), (cuts(&p), &p.tracks));
 

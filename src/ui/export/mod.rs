@@ -8,6 +8,7 @@ pub use system::*;
 
 use crate::audio::{By, stems};
 use crate::export::{self, Format, PROFILES, Progress, encoder_name, estimate};
+use crate::lock::Mutex;
 use crate::model::{Fps, Project, credit_text};
 use crate::render::Renderer;
 use crate::ui::files::{Pick, clock, name_trouble, videos};
@@ -18,9 +19,9 @@ use eframe::egui::{self, Align, Color32, ColorImage, DragValue, Layout, RichText
 use queue::{Job, begin, follow};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Encoders that work, by format. None while they are being tried out.
@@ -340,6 +341,7 @@ fn choose(ed: &mut Editor, st: &mut State, ui: &mut Ui) {
             };
             ui.label(note);
             if trouble.is_none() && set.range.is_none() {
+                open_slots(&p, ui);
                 rest_of_the_sound(ed, &p, ui);
             }
             if !matches!(c.format, Format::Gif | Format::Frames | Format::Png) {
@@ -348,7 +350,9 @@ fn choose(ed: &mut Editor, st: &mut State, ui: &mut Ui) {
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let b = widgets::export("Export").min_size(vec2(160.0, 38.0));
-            if ui.add_enabled(trouble.is_none(), b).clicked() {
+            let r = ui.add_enabled(trouble.is_none(), b);
+            crate::ui::tutorial::spot(ui, "export_now", r.rect);
+            if r.clicked() {
                 // look again, the file may be there since a moment ago
                 if st.waits_for(&set.path) || set.folder() && set.path.exists() {
                     set.path = st.free(&set).unwrap_or(set.path);
@@ -411,6 +415,16 @@ fn rest_of_the_sound(ed: &mut Editor, p: &Project, ui: &mut Ui) {
     {
         ed.edit().end_sound(p.ends().0);
     }
+}
+
+/// one line when a template still has slots without a picture of one's own
+fn open_slots(p: &Project, ui: &mut Ui) {
+    let text = match p.openings().iter().filter(|c| c.is_open()).count() {
+        0 => return,
+        1 => t!("1 slot of the template is still empty, its number would be in the video.").into(),
+        n => tf!("{n} slots of the template are still empty, their numbers would be in the video."),
+    };
+    ui.label(RichText::new(text).color(theme::KEY));
 }
 
 /// one line when somebody has to be named for a sound, or did not allow to earn money with it

@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::ui::files;
 use crate::ui::tracing::Then;
 use crate::ui::workspace::Panel;
 use crate::ui::{Ask, Editor, keys, theme};
@@ -9,15 +10,18 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum Action {
     New,
+    Templates,
     Open,
     Projects,
     Save,
     SaveAs,
+    SaveTemplate,
     Import,
     ImportCaptions,
     Export,
     Settings,
     Search,
+    Tutorial,
     Undo,
     Redo,
     Cut,
@@ -154,15 +158,18 @@ impl Action {
         use Action::*;
         &[
             New,
+            Templates,
             Open,
             Projects,
             Save,
             SaveAs,
+            SaveTemplate,
             Import,
             ImportCaptions,
             Export,
             Settings,
             Search,
+            Tutorial,
             Undo,
             Redo,
             Cut,
@@ -308,6 +315,8 @@ impl Action {
     pub fn info(self) -> (&'static str, &'static str) {
         match self {
             Action::New => ("New project", "Ctrl+N"),
+            Action::Templates => ("New from a template", ""),
+            Action::SaveTemplate => ("Save as a template", ""),
             Action::Open => ("Open project", "Ctrl+O"),
             Action::Projects => ("All projects", "Ctrl+Shift+O"),
             Action::Save => ("Save", "Ctrl+S"),
@@ -317,6 +326,7 @@ impl Action {
             Action::Export => ("Export", "Ctrl+E"),
             Action::Settings => ("Settings", "Ctrl+Comma"),
             Action::Search => ("Search everything", "Ctrl+P"),
+            Action::Tutorial => ("Tutorial", ""),
             Action::Undo => ("Undo", "Ctrl+Z"),
             Action::Redo => ("Redo", "Ctrl+Shift+Z"),
             Action::Cut => ("Cut", "Ctrl+X"),
@@ -457,6 +467,7 @@ impl Action {
             Action::Listen => "auto automatic captions subtitles transcribe transcript recognition recognise whisper voice text",
             Action::Export => "render deliver save video share publish",
             Action::Settings => "preferences options",
+            Action::Tutorial => "help learn how to start guide tour introduction lesson example",
             Action::PasteSettings => "attributes effects copy grade",
             Action::Duplicate => "clone",
             Action::RippleDelete => "extract ripple",
@@ -512,6 +523,7 @@ impl Action {
             Action::ShowTones => "spectrogram spectral",
             Action::ShowLoudness => "lufs meter",
             Action::ShowHistory => "undo list",
+            Action::Templates | Action::SaveTemplate => "capcut preset slots placeholder reuse",
             Action::FillRoom => "room tone",
             Action::CopyCredits => "freesound attribution licence author description",
             Action::ShowPrompter => "script",
@@ -529,6 +541,8 @@ impl Editor {
         let second = self.p.fps.f64().round() as i64;
         match a {
             Action::New => self.new_project(),
+            Action::Templates => self.show_templates(),
+            Action::SaveTemplate => self.save_template(),
             Action::Open => self.ask(Ask::Open),
             Action::Projects => self.all_projects(),
             Action::Save => self.save(),
@@ -538,6 +552,7 @@ impl Editor {
             Action::Export => self.show_export = true,
             Action::Settings => self.show_settings = true,
             Action::Search => self.search = Some(Default::default()),
+            Action::Tutorial => self.leave_for(files::Then::Tutorial),
             Action::Undo if self.alike_back() => {}
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),
@@ -565,6 +580,7 @@ impl Editor {
             // the same key closes menus, that is enough for one press
             Action::Deselect if eframe::egui::Popup::is_any_open(&self.ctx) => {}
             Action::Deselect if self.alike_close() => {}
+            Action::Deselect if self.typing.take().is_some() => {}
             Action::Deselect if self.files.start.open => self.leave_start(),
             Action::Deselect if self.cropping => self.cropping = false,
             Action::Deselect => {
