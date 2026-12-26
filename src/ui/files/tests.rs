@@ -448,7 +448,7 @@ fn a_yes_to_a_computer_counts_everywhere() {
 fn saves_once() {
     let Some(d) = std::env::var_os("RUSTCUT_TRACED").map(std::path::PathBuf::from) else { return };
     replace_file(&d.join("p.rustcut"), b"a").unwrap();
-    crate::update::tests::prepare(&d.join("new"));
+    crate::update::tests::fetch_one();
 }
 
 #[cfg(target_os = "linux")]
@@ -467,6 +467,6 @@ fn everything_is_on_the_disk_before_it_gets_its_name() {
         |what: &[&str]| log.lines().position(|l| what.iter().all(|w| l.contains(w))).unwrap_or_else(|| panic!("no {what:?} in\n{log}"));
     let (file, name, folder) = (at(&["fsync(", ".tmp>"]), at(&["rename", "p.rustcut"]), at(&["fsync(", &format!("{}>", d.display())]));
     assert!(file < name && name < folder, "{log}");
-    at(&["fsync(", "new-file>"]);
+    at(&["fsync(", "/new/rustcut>"]);
     crate::media::tests::clear(&d);
 }
