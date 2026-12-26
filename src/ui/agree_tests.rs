@@ -127,11 +127,12 @@ fn film(d: &Path, r: &Recipe) -> Film {
         .collect();
     std::fs::write(&tone, bytemuck::cast_slice(&sound)).unwrap();
 
-    let (rates, hz, channels, late) = (format!("{}/{}", r.rate.0, r.rate.1), r.hz.to_string(), r.channels.to_string(), r.late.to_string());
+    let (rates, hz, channels, late) =
+        (format!("{}/{}", r.rate.0, r.rate.1), r.hz.to_string(), r.channels.to_string(), format!("asetpts=PTS+{}/TB", r.late));
     let size = format!("{W}x{H}");
     let input = ["-f", "rawvideo", "-pix_fmt", if deep { "yuv420p10le" } else { "yuv420p" }, "-s", &size, "-framerate", &rates];
     let input = [&input[..], &["-i", picture.to_str().unwrap()]].concat();
-    let heard = ["-itsoffset", &late, "-f", "f32le", "-ar", &hz, "-ac", &channels, "-i", tone.to_str().unwrap()];
+    let heard = ["-f", "f32le", "-ar", &hz, "-ac", &channels, "-i", tone.to_str().unwrap(), "-af", &late];
     let words = |s: &'static str| s.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>();
     let made = r.video.iter().any(|video| {
         let mut args = input.clone();
@@ -679,8 +680,7 @@ fn files_with_unusual_clocks() {
             PHONE,
             Recipe { name: "29.97.mp4", rate: (30000, 1001), when: |n| Some(n as f64 * 1001.0 / 30000.0), ..PLAIN },
             Recipe { name: "59.94.mp4", rate: (60000, 1001), when: |n| Some(n as f64 * 1001.0 / 60000.0), ..PLAIN },
-            // the copy keeps 1024 samples from before the beginning, and `Inside::video` makes whole pictures of that
-            Recipe { name: "later.mkv", again: Some(("", "-output_ts_offset 5.5")), from: (-1.0 / 30.0, -1024.0 / 48000.0), ..PLAIN },
+            Recipe { name: "later.mkv", audio: "-c:a pcm_s16le", again: Some(("", "-output_ts_offset 5.5")), ..PLAIN },
             // cut within picture 25, and ffmpeg moves the next one to the beginning
             Recipe { name: "trimmed on the phone.mp4", again: Some(("-ss 0.84", "")), from: (26.0 / 30.0, 0.84), ..PLAIN },
         ],
