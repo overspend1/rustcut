@@ -460,9 +460,8 @@ fn our_music_beats_where_it_says() {
     let mut wrong = vec![];
     for r in &READY {
         let sound = r.song.play();
-        let whole: Vec<[i16; 2]> = sound.iter().map(|f| f.map(|v| (v * 32767.0) as i16)).collect();
-        let top = whole.iter().flatten().map(|v| v.unsigned_abs()).max().unwrap();
-        let found = find_beats(&Onsets::new(&whole));
+        let top = (sound.iter().flatten().fold(0f32, |a, v| a.max(v.abs())) * 32767.0) as u16;
+        let found = find_beats(&Onsets::new(&sound));
         let bpm = found.as_ref().and_then(|f| f.0.bpm()).unwrap_or(0.0);
         println!(
             "{}: {:.1} s, top {top}, {bpm:.1} beats a minute, wanted {}, sure {:?}",
