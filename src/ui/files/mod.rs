@@ -4,11 +4,12 @@ mod start;
 #[cfg(test)]
 mod tests;
 mod title;
+mod watch;
 
 pub use start::show as start_page;
 pub use title::title;
 
-use crate::model::{Id, Project, away};
+use crate::model::{Media, Project, away};
 use crate::ui::settings::config_dir;
 use crate::ui::widgets::{big, main, modal, seen, window};
 use crate::ui::{Ask, Editor, theme};
@@ -57,8 +58,7 @@ pub struct State {
     lost: Vec<Lost>,
     naming: Option<Naming>,
     pick: Pick,
-    /// files that were gone when the project was opened, with the place they were expected at
-    missing: Vec<(Id, PathBuf)>,
+    watch: watch::Watch,
     show_missing: bool,
     folder: String,
     leaving: bool,
@@ -68,6 +68,10 @@ pub struct State {
 }
 
 impl State {
+    /// another project is opened
+    pub fn forget(&mut self) {
+        (self.watch, self.show_missing, self.renaming) = Default::default();
+    }
     /// a question about a project is open, or about what a crash has left
     pub fn asks(&self) -> bool {
         self.naming.is_some() || !self.lost.is_empty()
@@ -246,9 +250,6 @@ impl Editor {
         self.remember(&to);
     }
 
-    pub fn has_missing(&self) -> bool {
-        !self.files.missing.is_empty()
-    }
     pub fn find_missing(&mut self) {
         self.files.show_missing = true;
     }
@@ -382,7 +383,6 @@ impl Editor {
                 forget(self);
                 self.replace_project(Project::default(), None);
                 self.files.claimed = None;
-                self.files.missing.clear();
                 self.leave_start();
                 match then {
                     Then::Start => self.start_page(),
@@ -396,8 +396,16 @@ impl Editor {
                 if lock.is_none() && !same {
                     return self.complain(tf!("{} is already open in another rustcut window", path.display()));
                 }
-                match Project::load(&path) {
-                    Ok(p) => {
+                match Project::load_and_tell(&path) {
+                    // it saves itself, and that would be the end of what could not be read
+                    Ok((p, lost)) if !lost.is_empty() => {
+                        forget(self);
+                        self.files.claimed = None;
+                        self.replace_project(p, None);
+                        self.look_for_missing();
+                        self.say_lost(lost);
+                    }
+                    Ok((p, _)) => {
                         forget(self);
                         self.files.claimed = lock.or(self.files.claimed.take());
                         self.replace_project(p, Some(path.clone()));
@@ -423,11 +431,13 @@ impl Editor {
         self.files.sent = Some(self.p.clone());
     }
 
+    fn say_lost(&mut self, lost: Vec<String>) {
+        lost.into_iter().for_each(|e| self.complain(tf!("{e}. It is open without a name, so its file stays as it was")));
+    }
+
     fn look_for_missing(&mut self) {
-        let files = self.p.media.iter().filter(|m| !m.is_line());
-        let gone = away::gone(files.clone().map(|m| m.path.clone()).collect(), away::PATIENCE);
-        self.files.missing = files.filter(|m| gone.contains(&m.path)).map(|m| (m.id, m.path.clone())).collect();
-        self.files.show_missing = !self.files.missing.is_empty();
+        self.look_at_files();
+        self.files.show_missing = self.has_missing();
     }
 
     /// Files on this computer are opened from now on, in every project.
@@ -462,12 +472,14 @@ impl Editor {
         // it can be the one that is open, then the claim on it is ours already
         let open = self.path.clone().zip(self.files.claimed.take());
         let claim = |p: &PathBuf| claim(&config_dir().join("autosave"), p);
-        let claimed = l.work.path.as_ref().and_then(|p| open.filter(|o| o.0 == *p).map(|o| o.1).or_else(|| claim(p)));
-        let path = l.work.path.clone().filter(|_| claimed.is_some());
+        let own = l.work.path.clone().filter(|_| l.told.is_empty());
+        let claimed = own.as_ref().and_then(|p| open.filter(|o| o.0 == *p).map(|o| o.1).or_else(|| claim(p)));
+        let path = own.filter(|_| claimed.is_some());
         self.replace_project((*l.work.project).clone(), path.clone());
+        self.say_lost(l.told);
+        self.look_for_missing();
         (self.files.claimed, self.files.hurt) = (claimed, false);
         self.saved = Arc::new(path.and_then(|p| Project::load(&p).ok()).unwrap_or_default());
-        self.look_for_missing();
         // the old draft may only go once the new one is written
         self.hand_over();
         let last = self.files.saver.as_ref().and_then(|s| {
@@ -664,7 +676,6 @@ fn drafts(ed: &mut Editor, ctx: &egui::Context) {
         egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
             for (i, l) in ed.files.lost.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    let p = &l.work.project;
                     let name = l
                         .work
                         .path
@@ -673,13 +684,16 @@ fn drafts(ed: &mut Editor, ctx: &egui::Context) {
                         .map_or(t!("Project without a name").into(), |s| s.to_string_lossy());
                     ui.vertical(|ui| {
                         ui.label(name);
-                        ui.weak(tf!("{} long, {}", clock(p.main_secs()), ago(l.age)));
-                        if l.work.apart {
+                        match &l.trouble {
+                            None => _ = ui.weak(tf!("{} long, {}", clock(l.work.project.main_secs()), ago(l.age))),
+                            Some(e) => _ = ui.label(RichText::new(tf!("Can not be opened: {e}")).color(theme::BAD)),
+                        }
+                        if l.work.apart && l.trouble.is_none() {
                             ui.weak(t!(AFTER_A_BUG));
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(if i == 0 { main("Continue") } else { big("Continue") }).clicked() {
+                        if l.trouble.is_none() && ui.add(if i == 0 { main("Continue") } else { big("Continue") }).clicked() {
                             open = Some(i);
                         }
                         if ui.add(big("Delete")).clicked() {
@@ -709,10 +723,9 @@ fn drafts(ed: &mut Editor, ctx: &egui::Context) {
 }
 
 fn missing(ed: &mut Editor, ctx: &egui::Context) {
-    // found, removed, or pointed somewhere else by undo
     let p = ed.p.clone();
-    ed.files.missing.retain(|(id, old)| p.media(*id).is_some_and(|m| m.path == *old));
-    if ed.files.missing.is_empty() {
+    let gone: Vec<&Media> = p.media.iter().filter(|m| ed.is_gone(m)).collect();
+    if gone.is_empty() {
         ed.files.show_missing = false;
         return;
     }
@@ -723,9 +736,9 @@ fn missing(ed: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let (mut find, mut go) = (None, None);
     let mut far: BTreeMap<String, usize> = BTreeMap::new();
-    let held = ed.files.missing.iter().filter(|m| away::held(&m.1));
-    held.filter_map(|m| away::computer(&m.1)).for_each(|c| *far.entry(c).or_default() += 1);
-    let only_far = far.values().sum::<usize>() == ed.files.missing.len();
+    let held = gone.iter().filter(|m| away::held(&m.path));
+    held.filter_map(|m| away::computer(&m.path)).for_each(|c| *far.entry(c).or_default() += 1);
+    let only_far = far.values().sum::<usize>() == gone.len();
     let title = if only_far { t!("Some files are on another computer") } else { t!("Some files are missing") };
     window(ctx, title, "missing files", &mut open, 520.0, None, |ui| {
         if !only_far {
@@ -748,7 +761,8 @@ fn missing(ed: &mut Editor, ctx: &egui::Context) {
         }
         ui.add_space(6.0);
         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-            for (id, old) in &ed.files.missing {
+            for m in &gone {
+                let old = &m.path;
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(400.0);
@@ -759,7 +773,7 @@ fn missing(ed: &mut Editor, ctx: &egui::Context) {
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.add(big("Find file")).clicked() {
-                            find = Some(*id);
+                            find = Some(m.id);
                         }
                     });
                 });

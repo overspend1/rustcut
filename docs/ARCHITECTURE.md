@@ -35,7 +35,8 @@ src/
     emoji    the list of all emoji, from assets/emoji.txt
     space    what a clip has in 3D, cameras and lights as tables of values, and the ready scenes and camera moves
     put      a marked part of a file onto the timeline, three-point editing
-    file     save, load, relink     away  files on other computers, out of reach until somebody says yes
+    file     save, load, relink     limits  how many of everything there can be, for the window and for files alike
+    away     files on other computers, out of reach until somebody says yes
   media/     talking to ffmpeg: probe, decode, thumbnails, cache
     spec     which frames to decode, as an ffmpeg command
     inside   what a decoder has to know about a file: its clock, its key frames, HLG, tiles
@@ -83,7 +84,8 @@ src/
     listen   the rows of a loop that listens, with the equaliser
     tracing  things that are followed: jobs, corrections, blur and names. The player marks them in preview/trace, the list is in inspector/trace
     layouts  several pictures on one canvas, clips that change places
-    files/   saving, drafts, start: the page with the last projects, their pictures are made in the background
+    shared   files that all windows write, the settings and the layout: each puts in only what it has changed
+    files/   saving, drafts, watch: which files are there and which came back, start: the page with the last projects, their pictures are made in the background
     tutorial what a new person sees first: the steps, the bubble, the dimming, and the example, which `film_tests` makes
   lang.rs    the language of the window: `t!`, `tf!`, plural forms, the language of the system. Every folder may use it. The files are in lang/
   cli.rs     rustcut render ...
@@ -123,6 +125,8 @@ Lower folders never use higher ones: `model` knows nothing else, `ui` may use ev
 - **Project files are input from strangers.** `Project::load` checks ranges. Files reach ffmpeg only through `media::open()`, which takes kinds of files that stand for themselves. A path on another computer waits for a yes to that computer (`model/away.rs`), until then no system can open it.
 - **Saving is automatic.** `ui/files/saver.rs` is the only thread that writes projects: into their file once they have one, into `autosave/` before that. A lock file per draft and per open project tells windows apart, the system frees it after a crash. `tools/crash.sh` proves it with kill -9.
 - **Whoever writes a project into a file writes `p.packed()`.** Effects only know the number of their LUT, `packed` puts the tables beside them.
+- **What can be made can be saved.** `Editor::commit` sends every step through `Project::as_saved`, the same `check` that opens a file. A list that gets too long is refused there with the sentence in `limits.rs`, so opening never drops what the window took.
+- **A project is left in one place:** `Editor::leave_project` names every field of the editor, also those that stay.
 - **New fields in saved structs** need `#[serde(default)]`, so older projects still open.
 - **Finished files replace old ones by rename.** A failed save or export leaves the old file alone.
 

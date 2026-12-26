@@ -40,6 +40,26 @@ fn drafts_belong_to_one_window() {
 }
 
 #[test]
+fn a_draft_that_can_not_be_opened_is_shown_all_the_same() {
+    let d = dir("baddraft");
+    let film = Path::new("/films/holiday.rustcut");
+    let put = |n: u32, text: &str| std::fs::write(d.join(format!("9-{n}.json")), text).unwrap();
+    let good = serde_json::to_string(&work(Some(film), 640)).unwrap();
+    put(1, &good);
+    put(2, &good.replace("\"fps\":{\"num\":30", "\"fps\":{\"num\":0"));
+    put(3, &good.replace("\"version\":1,", "\"version\":999,\"unheard\":[],"));
+    put(4, "{\"path\":");
+    let mut all = lost(&d);
+    all.sort_by_key(|l| l.slot_name());
+    let name = |l: &Lost| l.work.path.as_deref() == Some(film);
+    assert_eq!(all.iter().map(name).collect::<Vec<_>>(), [true, true, true, false]);
+    let words: Vec<_> = all.iter().map(|l| l.trouble.clone().unwrap_or_default()).collect();
+    assert_eq!(words, ["", "it is damaged", "this project was made with a newer rustcut", "it is damaged"]);
+    drop(all);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
 fn projects_save_themselves() {
     let d = dir("saver");
     let file = d.join("p.rustcut");
@@ -206,6 +226,72 @@ fn many_projects_do_not_pile_up() {
     }
     let heard: Vec<bool> = before.iter().map(|m| ed.bank.peek(m, Heard::plain()).is_some()).collect();
     assert_eq!(heard, [false, false, false, true, true]);
+    crate::media::tests::clear(&d);
+}
+
+/// A disk was not plugged in: once it is, everything that needed its file works, without a restart.
+#[test]
+fn a_file_that_comes_back_is_whole_again() {
+    use crate::audio::Heard;
+    use crate::media::{camera_progress, camera_way, people_at, people_going, probe, tests::make};
+    use crate::model::{EffectKind, Media};
+    use crate::render::{Gpu, Renderer};
+    use crate::ui::Editor;
+    let d = dir("comesback");
+    let (f, away) = (d.join("film.mp4"), d.join("elsewhere.mp4"));
+    make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=1", "-f", "lavfi", "-i", "sine=440:d=1", "-pix_fmt", "yuv420p"], &f);
+    let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
+    ed.settings.proxies = crate::ui::settings::UseProxies::Never;
+    let mut p = Project::default();
+    let id = p.id();
+    p.media.push(Media { id, ..probe(&f).unwrap() });
+    let (kind, clip) = p.clip_from(id, 0).unwrap();
+    p.place(kind, clip);
+    p.tracks[0].clips[0].add_effect(EffectKind::find("people").unwrap());
+    let m = p.media[0].clone();
+    std::fs::rename(&f, &away).unwrap();
+    p.save(&d.join("p.rustcut")).unwrap();
+    ed.replace_project(Project::default(), None);
+    ed.open(&d.join("p.rustcut"));
+    let wait = |ed: &mut Editor, done: &dyn Fn(&mut Editor) -> bool, what: &str| {
+        let start = std::time::Instant::now();
+        while !done(ed) {
+            assert!(start.elapsed().as_secs() < 60, "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+            ed.tick();
+        }
+    };
+    let sound = |ed: &Editor| ed.bank.get(&ed.p, &m, Heard::plain()).is_some();
+    let part = (0.0, 1.0);
+    let broken = |ed: &mut Editor| {
+        camera_way(&m, false);
+        let _ = people_at(&m, 0.0, part);
+        sound(ed);
+        let known = ed.bank.error(&m, Heard::plain()).is_some() && camera_progress(&m.path) == Some(Err(()));
+        known && people_going(&m, part).failed.is_some() && ed.has_missing()
+    };
+    wait(&mut ed, &broken, "nobody noticed");
+    assert!(ed.files.show_missing, "the window that helps to find it");
+    assert!(ed.toasts.iter().all(|t| !t.1), "a file that is away says so by itself: {:?}", ed.toasts);
+    std::fs::rename(&away, &f).unwrap();
+    let whole = |ed: &mut Editor| {
+        let seen = ed.strips.get(&f).is_some_and(|s| s.is_some()) && camera_way(&m, false).is_some();
+        sound(ed) && seen && people_going(&m, part).failed.is_none() && !ed.has_missing()
+    };
+    wait(&mut ed, &whole, "it is still broken");
+
+    // one that is there and can not be heard says so, once
+    let bad = d.join("bad.wav");
+    std::fs::write(&bad, "x").unwrap();
+    let id = ed.edit().id();
+    let new = Media { id, path: bad.clone(), name: "bad.wav".into(), audio: true, dur: 2.0, ..Default::default() };
+    ed.edit().media.push(new.clone());
+    let told = |ed: &Editor| ed.toasts.iter().filter(|t| t.0.starts_with("bad.wav has no sound")).count();
+    wait(&mut ed, &|ed| told(ed) + ed.bank.get(&ed.p, &new, Heard::plain()).iter().count() > 0, "nobody says why it is silent");
+    ed.try_again(false);
+    wait(&mut ed, &|ed| ed.bank.get(&ed.p, &new, Heard::plain()).is_none() && ed.bank.error(&new, Heard::plain()).is_some(), "again");
+    ed.tick();
+    assert_eq!(told(&ed), 1);
     crate::media::tests::clear(&d);
 }
 

@@ -45,6 +45,9 @@ struct Slot {
     turn: Turn,
     /// when somebody last wanted to hear it or stood waiting for it, and when it was last wanted for the screen
     wanted: [Option<Instant>; 2],
+    /// it is the mix of a timeline
+    line: bool,
+    told: bool,
 }
 
 type Job = Box<dyn FnOnce(&Seat) + Send>;
@@ -124,7 +127,8 @@ impl Bank {
         let n = slots.values().map(|s| s.n + 1).max().unwrap_or(0);
         let mut wanted = [None; 2];
         wanted[why] = Some(Instant::now());
-        slots.insert(key.clone(), Slot { n, got: None, job: None, turn: Turn::Off, wanted });
+        let line = m.is_line();
+        slots.insert(key.clone(), Slot { n, got: None, job: None, turn: Turn::Off, wanted, line, told: false });
         drop(slots);
         let inside = p.inside(m);
         let channels = m.sounds.get(how.sound as usize).map_or(2, |s| s.channels);
@@ -149,7 +153,8 @@ impl Bank {
                     keep
                 });
             }
-            slots.insert(key, Slot { n, got: Some(r.map(Arc::new)), job: None, turn: Turn::Off, wanted: [None; 2] });
+            let got = Some(r.map(Arc::new));
+            slots.insert(key, Slot { n, got, job: None, turn: Turn::Off, wanted: [None; 2], line, told: false });
             bank.hire(&mut slots);
             bank.0.1.notify_all();
         };
@@ -203,6 +208,22 @@ impl Bank {
             };
             used || files.contains(k.0.as_path())
         });
+    }
+
+    /// Try again what did not work. `lines`: also make the mixes of timelines anew, one of their files is back that was silent.
+    pub fn forget_failures(&self, lines: bool) {
+        self.0.0.lock().unwrap().retain(|_, s| s.got.as_ref().is_none_or(|g| g.is_ok() && !(lines && s.line)));
+    }
+
+    /// Sounds that failed since the last time, by the path of their file, and why.
+    pub fn news(&self) -> Vec<(PathBuf, String)> {
+        let mut slots = self.0.0.lock().unwrap();
+        let new = slots.iter_mut().filter(|(_, s)| !s.told).filter_map(|(k, s)| {
+            let e = s.got.as_ref()?.as_ref().err()?.clone();
+            s.told = true;
+            Some((k.0.clone(), e))
+        });
+        new.collect()
     }
 
     /// Block until every sound the project uses is there. As long as somebody holds them they stay.
