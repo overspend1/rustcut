@@ -218,6 +218,13 @@ fn cut_at(p: &Project, id: Id, start: bool) -> Option<(BTreeSet<Id>, i64)> {
     Some((ids.collect(), at))
 }
 
+/// Between two cameras only the picture changes, so the cut is what one takes hold of. Shift trims one side as elsewhere.
+fn camera_cut(p: &Project, id: Id, start: bool) -> bool {
+    let Some((t, i)) = p.find(id) else { return false };
+    let (track, i) = (&p.tracks[t], if start { i.wrapping_sub(1) } else { i });
+    track.clips.get(i).zip(track.clips.get(i.wrapping_add(1))).is_some_and(|(a, b)| p.is_camera_cut(a, b))
+}
+
 /// selection, cursor and the start of a drag
 pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, area: &Response) {
     let (m, origin) = ui.input(|i| (i.modifiers, i.pointer.press_origin()));
@@ -244,7 +251,11 @@ pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, are
         let icon = match part {
             Part::Fade { .. } => CursorIcon::PointingHand,
             Part::Mark(_) => CursorIcon::Grab,
-            Part::Edge { start } if m.command && !m.shift && !m.alt && cut_at(&ed.p, id, start).is_some() => CursorIcon::ResizeColumn,
+            Part::Edge { start }
+                if !m.shift && !m.alt && (m.command || camera_cut(&ed.p, id, start)) && cut_at(&ed.p, id, start).is_some() =>
+            {
+                CursorIcon::ResizeColumn
+            }
             Part::Edge { .. } if m.command && !m.alt => CursorIcon::ResizeEast,
             Part::Edge { .. } if !m.alt => CursorIcon::ResizeHorizontal,
             Part::Key(_) | Part::Speed(Some(_)) => CursorIcon::Move,
@@ -329,10 +340,12 @@ pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, are
             match part {
                 Part::Fade { start } => Grip::Fade { id, start },
                 Part::Mark(i) => Grip::Marker(Mark::Clip(id, i)),
-                Part::Edge { start } if !m.alt => match cut_at(&ed.p, id, start).filter(|_| m.command && !m.shift) {
-                    Some((ids, at)) => Grip::Cut { ids, at },
-                    None => edge(ed, id, start, m.command),
-                },
+                Part::Edge { start } if !m.alt => {
+                    match cut_at(&ed.p, id, start).filter(|_| (m.command || camera_cut(&ed.p, id, start)) && !m.shift) {
+                        Some((ids, at)) => Grip::Cut { ids, at },
+                        None => edge(ed, id, start, m.command),
+                    }
+                }
                 Part::Key(t) => Grip::Level { id, key: Some(t) },
                 Part::Speed(i) if !m.alt => match grab_speed(&ed.p, l, id, i, pos.x) {
                     Some((i, bend)) => Grip::Speed { id, i, bend },
@@ -765,8 +778,7 @@ fn from_outside(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, area: &
     let sound = ["mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "aiff", "aif"].contains(&ext.as_str());
     let kind = if sound { TrackKind::Audio } else { TrackKind::Video };
     let rows = l.rows(&ed.p);
-    let row = row_at(&ed.p, &rows, kind, pos.y);
-    let mut at = (l.frame(pos.x).round() as i64).max(0);
+    let (row, mut at) = ed.p.landing(kind, row_at(&ed.p, &rows, kind, pos.y), (l.frame(pos.x).round() as i64).max(0));
     let track = ed.p.of_kind(kind).get(row).copied();
     if let Some(t) = track.filter(|_| ed.p.magnetic && kind == TrackKind::Video && row == 0) {
         at = ed.p.tracks[t].gap_at(at);
@@ -916,7 +928,10 @@ pub(super) fn from_library(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::
         if material && under_main(&base, &rows, pos.y) {
             return p.place_under(c);
         }
-        let row = row_at(&base, &rows, kind, pos.y).max(lowest);
+        let mut row = row_at(&base, &rows, kind, pos.y).max(lowest);
+        if file.is_some() {
+            (row, c.start) = base.landing(kind, row, c.start);
+        }
         let how = if m.command {
             Landing::Insert
         } else if m.alt {

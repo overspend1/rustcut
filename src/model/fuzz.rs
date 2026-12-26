@@ -110,7 +110,7 @@ pub fn step(p: &mut Project, d: &mut Dice) -> String {
     let ripple = d.yes();
     let near = p.clip(id).map_or(0, |c| if d.yes() { c.start } else { c.end() }) + d.small();
     let edge = if d.yes() { near } else { at };
-    let what = d.below(64);
+    let what = d.below(66);
     let few = d.small();
     let other = d.pick(&clips).and_then(|id| p.clip(id)).map_or(0, |c| c.family());
     let speed = [0.01, 0.1, 0.37, 1.0, 1.5, 8.0, 100.0, 1000.0][d.below(8)];
@@ -249,6 +249,31 @@ pub fn step(p: &mut Project, d: &mut Dice) -> String {
             _ = p.join_captions(&(0..2).filter_map(|_| d.pick(&words)).collect());
         }
         61 => _ = p.shift_captions(&some, few),
+        64 => {
+            let files: Vec<Id> = p.media.iter().filter(|m| !m.is_line() && !m.still).map(|m| m.id).collect();
+            let mut shots = vec![];
+            let some_files: Vec<Id> = (0..1 + d.below(4)).filter_map(|_| d.pick(&files)).collect();
+            for m in some_files {
+                let Some((_, clip)) = p.clip_from(m, 0) else { continue };
+                shots.push(Shot { clip, at: d.below(90) as f64 * 0.37, drift: d.below(400) as f64 - 200.0, good: d.below(3) as f32 });
+            }
+            let made = p.make_multicam(&shots);
+            if let Some(id) = made.and_then(|m| p.multicam_instead(m, &some)) {
+                p.fill_with_cameras(id);
+            }
+        }
+        65 => {
+            let films: Vec<Id> = p.tracks.iter().flat_map(|t| &t.clips).filter(|c| p.camera_of(c).is_some()).map(|c| c.id).collect();
+            if let Some((id, m)) = d.pick(&films).and_then(|id| Some((id, p.clip(id)?.media()?))) {
+                let cams = p.cameras(p.media(m).unwrap());
+                let on = d.pick(&cams).unwrap().track;
+                match d.below(4) {
+                    0 => p.hear_camera(m, on),
+                    1 => _ = p.show_cameras(&films.into_iter().collect(), &[(0.0, d.below(3)), (few.abs() as f64 / 9.0, d.below(3))]),
+                    how => _ = p.choose_camera(id, on, d.yes().then_some(at), how == 2),
+                }
+            }
+        }
         45 => {
             let sound = p.media.iter().find(|m| m.audio && !m.video && m.dur > 3.0).map(|m| m.id);
             let from = at.max(0);

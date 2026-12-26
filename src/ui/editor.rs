@@ -136,6 +136,7 @@ pub struct Editor {
     pub music: crate::ui::music::State,
     pub record: crate::ui::record::State,
     pub lines: crate::ui::lines::State,
+    pub multicam: crate::ui::multicam::State,
     pub prompter: crate::ui::prompter::State,
     pub captions: crate::ui::captions::State,
     pub speech: crate::ui::speech::State,
@@ -286,6 +287,7 @@ impl Editor {
             music: Default::default(),
             record: Default::default(),
             lines: Default::default(),
+            multicam: Default::default(),
             prompter: Default::default(),
             captions: Default::default(),
             speech: Default::default(),
@@ -556,6 +558,7 @@ impl Editor {
             // the project
             trial, tried, typing, pasting, keys, files, export, music, record, lines, prompter, captions, speech, spectrum, loud, skim,
             focus_text, focus_name, cropping, start_crop, masking, draw, layouts, tracing, pipette, capture, source, lit, viewer, mixer,
+            multicam,
         } = self;
         *typing = None;
         (*trial, *pasting, *skim, *pipette, *source, *lit, viewer.expect) = (None, None, None, None, None, None, None);
@@ -571,6 +574,7 @@ impl Editor {
         prompter.forget();
         speech.forget();
         spectrum.forget();
+        multicam.forget();
     }
 
     /// load another project, with a clean history

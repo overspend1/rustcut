@@ -223,6 +223,9 @@ impl Project {
                 (o.reverse, o.freeze) = (c.reverse, c.freeze);
                 o.params.remove(&Param::Time);
                 o.params.extend(c.params.get(&Param::Time).map(|a| (Param::Time, a.clone())));
+                if !o.freeze && !o.remapped() && !m.still && !m.loops {
+                    o.len = o.len.min(((o.run_to(m.dur) * self.fps.f64() + 0.01) as i64).max(1));
+                }
                 o.forget_file();
             }
         }

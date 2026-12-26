@@ -251,6 +251,7 @@ impl App {
         settings::show(ed, &ctx);
         search::show(ed, &ctx);
         music::show(ed, &ctx);
+        super::multicam::show(ed, &ctx);
         if ed.tutorial.tour.is_none() && !ed.tutorial.welcome {
             updating::ask(ed, &ctx);
         }
@@ -410,7 +411,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
             let tools = ui.menu_button(t!("Tools"), |ui| {
                 ui.set_min_width(240.0);
                 use Action::*;
-                for a in [Listen, ShowCaptions, Record, RecordScreen, ShowPrompter, SyncSound, FillRoom, CopyCredits] {
+                for a in [Listen, ShowCaptions, Record, RecordScreen, ShowPrompter, MakeMulticam, SyncSound, FillRoom, CopyCredits] {
                     item(ed, ui, a, true);
                 }
                 ui.separator();

@@ -794,6 +794,9 @@ msgstr "Составной клип"
 msgid "Compound"
 msgstr "Составной"
 
+msgid "Multicam"
+msgstr "Мультикам"
+
 msgctxt "name"
 msgid "Group"
 msgstr "Шина"
@@ -3351,6 +3354,17 @@ msgstr "линия время осталось смотреть наложени
 msgid "clock stopwatch seconds minutes count time overlay"
 msgstr "часы секундомер секунды минуты счёт время наложение"
 
+# ---------- model/multicam.rs ----------
+
+msgid "This camera has no picture here"
+msgstr "У этой камеры здесь нет картинки"
+
+msgid "Put the cameras on tracks above each other first, so that the same moment is at the same place"
+msgstr "Сначала разложите камеры по дорожкам друг над другом, чтобы один и тот же момент был в одном месте"
+
+msgid "There is no camera with this number"
+msgstr "Камеры с таким номером нет"
+
 # ---------- model/pace.rs ----------
 
 msgid "Montage"
@@ -5677,6 +5691,42 @@ msgstr "Записать экран"
 msgid "Line up by sound"
 msgstr "Синхронизировать по звуку"
 
+msgid "Multicam: put several cameras in step"
+msgstr "Мультикам: синхронизировать несколько камер"
+
+msgid "Switch cameras to whoever is speaking"
+msgstr "Переключать камеры на говорящего"
+
+msgid "All cameras in the player"
+msgstr "Все камеры в плеере"
+
+msgid "Camera 1"
+msgstr "Камера 1"
+
+msgid "Camera 2"
+msgstr "Камера 2"
+
+msgid "Camera 3"
+msgstr "Камера 3"
+
+msgid "Camera 4"
+msgstr "Камера 4"
+
+msgid "Camera 5"
+msgstr "Камера 5"
+
+msgid "Camera 6"
+msgstr "Камера 6"
+
+msgid "Camera 7"
+msgstr "Камера 7"
+
+msgid "Camera 8"
+msgstr "Камера 8"
+
+msgid "Camera 9"
+msgstr "Камера 9"
+
 msgid "Find the beats of the music"
 msgstr "Найти биты музыки"
 
@@ -5901,6 +5951,15 @@ msgstr "захват экрана скринкаст запись экрана �
 
 msgid "synchronise synchronize audio multicam"
 msgstr "синхронизация аудио мультикам"
+
+msgid "multi camera multi-camera angles sync synchronise synchronize timecode"
+msgstr "мультикамера многокамерный монтаж ракурсы синхронизация таймкод"
+
+msgid "multicam automatic auto cut switch podcast interview talk speaker"
+msgstr "мультикам автоматически переключение подкаст интервью разговор спикер"
+
+msgid "multicam angles viewer wall grid"
+msgstr "мультикам ракурсы сетка просмотр"
 
 msgid "bpm tempo detect"
 msgstr "bpm темп определить ритм"
@@ -7849,11 +7908,17 @@ msgstr "Эмодзи"
 msgid "Visualiser"
 msgstr "Визуализатор"
 
+msgid "Cameras"
+msgstr "Камеры"
+
 msgid "This track is locked. Unlock it to change the clip."
 msgstr "Эта дорожка заблокирована. Чтобы менять клип, разблокируйте её."
 
 msgid "Works on everything below"
 msgstr "Влияет на всё ниже"
+
+msgid "Multicam clip"
+msgstr "Мультикам"
 
 msgid "Picture"
 msgstr "Картинка"
@@ -10219,6 +10284,170 @@ msgstr "Общее для обеих сторон идёт из централь
 msgid "Send the bass below 120 Hz to the subwoofer too"
 msgstr "Отправлять бас ниже 120 Гц и в сабвуфер"
 
+# ---------- ui/multicam.rs ----------
+
+msgid "Put the playhead on a multicam clip first"
+msgstr "Сначала поставьте плейхед на мультикам"
+
+msgid "There is only 1 camera here"
+msgstr "Здесь только одна камера"
+
+msgid "There are only {n} cameras here"
+msgstr "Здесь только {n} {n|камера|камеры|камер}"
+
+msgid "Import the videos of all cameras first, and the sound if it was recorded apart"
+msgstr "Сначала импортируйте видео со всех камер и звук, если он записан отдельно"
+
+msgid "It has no sound"
+msgstr "В нём нет звука"
+
+msgid "Its sound fits in several places, so nobody can say where it belongs"
+msgstr "Звук подходит к нескольким местам, поэтому точное место неизвестно"
+
+msgid "Its sound is not surely in another one"
+msgstr "Такого же звука в других файлах не нашлось"
+
+msgid "It has no timecode"
+msgstr "В нём нет таймкода"
+
+msgid "No clip of it has a marker"
+msgstr "На его клипах нет маркера"
+
+msgid "Its time is far away from that of the others"
+msgstr "Его время далеко от остальных"
+
+msgid "Takes it back and lets you choose anew"
+msgstr "Отменить и выбрать заново"
+
+msgid "Choose all files that filmed or recorded the same moment. They are put in step, and then you choose what is seen."
+msgstr "Отметьте все файлы, снятые или записанные в одно и то же время. После синхронизации можно выбирать, какую камеру видно."
+
+msgid "Put them in step by"
+msgstr "Синхронизировать по"
+
+msgid "Compares what the microphones of all of them heard, to a fraction of a picture"
+msgstr "Сравнивает звук всех микрофонов, точность выше одного кадра"
+
+msgid "Timecode"
+msgstr "Таймкод"
+
+msgid "The time of day that professional cameras and recorders write into their files"
+msgstr "Время суток, которое пишут в файл профессиональные камеры и рекордеры"
+
+msgid "Markers"
+msgstr "Маркеры"
+
+msgid "The first marker of each clip on the timeline is the same moment, a clap for example"
+msgstr "Первый маркер каждого клипа на таймлайне отмечает один и тот же момент, например хлопок"
+
+msgid "They lie above each other in the right place already, every video track is a camera"
+msgstr "Клипы уже лежат друг над другом как надо, каждая видеодорожка — камера"
+
+msgid "Listening to {n} of {all}"
+msgstr "Слушаю {n} из {all}"
+
+msgid "Looking at the files"
+msgstr "Просматриваю файлы"
+
+msgid "Put in step"
+msgstr "Синхронизировать"
+
+msgid "That was not enough to put them in step. Try another way, nothing was changed."
+msgstr "Синхронизировать не удалось, ничего не изменилось. Попробуйте другой способ."
+
+msgid "1 camera is in step"
+msgstr "Синхронизирована одна камера"
+
+msgid "{n} cameras are in step"
+msgstr "{n|Синхронизирована|Синхронизированы|Синхронизировано} {n} {n|камера|камеры|камер}"
+
+msgid "Press play and choose with a click on a picture or with the keys 1 to 9. When it stands still, that changes the piece at the playhead."
+msgstr "Включите воспроизведение и выбирайте камеру щелчком по картинке или клавишами от 1 до 9. На паузе меняется кусок под плейхедом."
+
+msgid "{name}: its clock was off by {off:.0} ms per hour, that is corrected"
+msgstr "{name}: часы расходились на {off:.0} мс в час, это исправлено"
+
+msgid "Left out, because nobody can be sure where they belong:"
+msgstr "Не вошли, потому что их место точно не определить:"
+
+msgid "Open the multicam clip with a double click and put them on a video track of their own by hand, each is a camera then."
+msgstr "Откройте мультикам двойным щелчком и положите их вручную на отдельные видеодорожки: каждая станет камерой."
+
+msgid "Sound from"
+msgstr "Звук"
+
+msgid "Nobody"
+msgstr "Нет"
+
+msgid "Several"
+msgstr "Несколько"
+
+msgid "Whoever is speaking"
+msgstr "Камера на говорящего"
+
+msgid "Listening to the cameras"
+msgstr "Слушаю звук камер"
+
+msgid "The microphones of these cameras all hear the same, so nobody can tell from them who is speaking."
+msgstr "Микрофоны этих камер слышат одно и то же, по ним не понять, кто говорит."
+
+msgid "It works when every camera stands close to somebody else. Here choose with the keys 1 to 9 while it plays."
+msgstr "Это работает, когда каждая камера стоит рядом со своим человеком. Здесь выбирайте камеры клавишами от 1 до 9 во время воспроизведения."
+
+msgid "Each camera is shown while the voice in front of it is the loudest. Say what the cameras show if the guess is wrong."
+msgstr "Камера видна, пока голос перед ней самый громкий. Если роли угаданы неверно, поправьте их."
+
+msgid "One person"
+msgstr "Один человек"
+
+msgid "Shown while the voice in front of it is the loudest"
+msgstr "Видна, пока голос перед ней самый громкий"
+
+msgid "Everyone"
+msgstr "Все"
+
+msgid "Shown when several speak at once"
+msgstr "Видна, когда говорят несколько человек сразу"
+
+msgid "Never"
+msgstr "Никогда"
+
+msgid "Shortest shot"
+msgstr "План не короче"
+
+msgid "1 shot"
+msgstr "Один план"
+
+msgid "{n} shots, {each} s each on average"
+msgstr "{n} {n|план|плана|планов}, в среднем по {each} с"
+
+msgid "At least one camera has to show one person"
+msgstr "Хотя бы одна камера должна показывать одного человека"
+
+msgid "These are normal cuts. Play it, and choose another camera or drag a cut where it is wrong."
+msgstr "Это обычные склейки. Просмотрите результат и там, где нужно, выберите другую камеру или сдвиньте склейку."
+
+msgid "Take it back"
+msgstr "Отменить"
+
+msgid "No picture here"
+msgstr "Здесь нет картинки"
+
+msgid "The keys 1 to 9 choose a camera too. While it plays each press is a cut."
+msgstr "Камеру можно выбрать и клавишами от 1 до 9. Во время воспроизведения каждое нажатие — склейка."
+
+msgid "It is the same for all pieces and goes on over every cut."
+msgstr "Он один для всех кусков и не прерывается на склейках."
+
+msgid "Switch to whoever is speaking"
+msgstr "Переключать на говорящего"
+
+msgid "Every camera has a track there. Move one that is not in step, colour one, or add another one on a new video track"
+msgstr "Там у каждой камеры своя дорожка. Можно сдвинуть камеру, если она разошлась, поправить её цвет или добавить ещё одну на новую видеодорожку"
+
+msgid "Open to correct the cameras"
+msgstr "Открыть и поправить камеры"
+
 # ---------- ui/music.rs ----------
 
 msgid "No beat falls on these clips. Put the music under them first"
@@ -10955,9 +11184,6 @@ msgstr "Команды"
 
 msgid "Clips on the timeline"
 msgstr "Клипы на таймлайне"
-
-msgid "Markers"
-msgstr "Маркеры"
 
 msgid "Not here? On the internet"
 msgstr "Здесь нет? В интернете"

@@ -76,6 +76,9 @@ fn small(s: impl Into<String>) -> RichText {
 fn looks(ed: &mut Editor, ui: &mut Ui, room: Room) {
     ui.spacing_mut().button_padding.x = 6.0;
     button(ed, ui, Action::Fullscreen, vec2(28.0, 28.0), ed.fullscreen);
+    if crate::ui::multicam::there(ed) {
+        crate::ui::multicam::button(ed, ui);
+    }
     if room.looks {
         ui.menu_button(small(shape(&ed.p)), |ui| shapes(ed, ui)).response.on_hover_text(t!("Shape of the video"));
         let less = ed.rate != 0.0 && ed.settings.smooth && ed.sharp < ed.settings.preview_height.min(ed.p.h);

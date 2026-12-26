@@ -40,6 +40,9 @@ mod match_frame;
 mod material;
 mod media;
 mod moves;
+mod multicam;
+#[cfg(test)]
+mod multicam_tests;
 mod pace;
 mod param;
 mod people;
@@ -108,6 +111,7 @@ pub use marker::*;
 pub use mask::*;
 pub use material::*;
 pub use media::*;
+pub use multicam::*;
 pub use pace::*;
 pub use param::*;
 pub use people::*;

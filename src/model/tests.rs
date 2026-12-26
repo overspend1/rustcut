@@ -2925,3 +2925,17 @@ fn colours_of_a_file_are_ones_we_know() {
         assert_eq!(p.media[0].matrix, is, "{said}");
     }
 }
+
+#[test]
+fn the_first_file_goes_to_the_start_of_the_main_track() {
+    use TrackKind::*;
+    let mut p = Project::default();
+    assert_eq!((p.landing(Video, 1, 176), p.landing(Audio, 0, 176)), ((0, 0), (0, 0)));
+    p.magnetic = false;
+    assert_eq!(p.landing(Video, 1, 176), (1, 176), "without the magnet everybody does as they like");
+    p.magnetic = true;
+    p.tracks[1].clips.push(Clip::new(1, Kind::Media(1), 0, 30));
+    assert_eq!((p.landing(Video, 1, 176), p.landing(Audio, 1, 176)), ((0, 176), (1, 176)), "only music is there");
+    p.tracks[0].clips.push(Clip::new(2, Kind::Media(1), 0, 30));
+    assert_eq!(p.landing(Video, 1, 176), (1, 176));
+}

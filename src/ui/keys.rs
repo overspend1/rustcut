@@ -110,6 +110,15 @@ pub fn typed(e: &Event, now: Modifiers) -> Option<(Modifiers, Key)> {
     })
 }
 
+/// What a key does. One that somebody chose goes before the defaults, which can be new and use the same key.
+fn on_key(custom: &BTreeMap<Action, String>, key: &str) -> Vec<Action> {
+    let mut all: Vec<Action> = Action::ALL.iter().copied().filter(|&a| bound(custom, a) == key).collect();
+    if all.iter().any(|a| custom.contains_key(a)) {
+        all.retain(|a| custom.contains_key(a));
+    }
+    all
+}
+
 /// Holding the key does these again and again. The others would flicker, or race up to 8x.
 fn repeats(a: Action) -> bool {
     use Action::*;
@@ -139,7 +148,7 @@ pub fn pressed(ctx: &Context, custom: &BTreeMap<Action, String>) -> Vec<Action> 
             }
             let again = matches!(e, Event::Key { repeat: true, .. });
             let name = write(m, key);
-            let hit = Action::ALL.iter().copied().filter(|&a| allowed(a, m) && bound(custom, a) == name);
+            let hit = on_key(custom, &name).into_iter().filter(|&a| allowed(a, m));
             let hit = hit.map(|a| match a {
                 PlayForward if slow => StepForward,
                 PlayBack if slow => StepBack,
@@ -171,6 +180,13 @@ mod tests {
                 panic!("{a:?} and {other:?} both use {k}");
             }
         }
+    }
+
+    #[test]
+    fn a_key_of_ones_own_goes_before_a_new_default() {
+        assert_eq!(on_key(&BTreeMap::new(), "1"), [Action::Camera1]);
+        let own = BTreeMap::from([(Action::Split, "1".to_string())]);
+        assert_eq!((on_key(&own, "1"), on_key(&own, "2")), (vec![Action::Split], vec![Action::Camera2]));
     }
 
     #[test]

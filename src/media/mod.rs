@@ -17,6 +17,7 @@ mod stream;
 #[cfg(test)]
 pub mod tests;
 mod thumbs;
+mod timecode;
 mod tools;
 mod trace;
 #[cfg(test)]
@@ -36,6 +37,7 @@ pub use spec::*;
 pub use steady::*;
 pub use stream::*;
 pub use thumbs::*;
+pub use timecode::*;
 pub use tools::*;
 pub use trace::*;
 

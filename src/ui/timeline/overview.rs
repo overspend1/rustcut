@@ -92,7 +92,8 @@ pub(super) fn paint(ed: &Editor, v: &View, l: &Lanes, ui: &egui::Ui, rect: Rect)
                         let part =
                             Rect::from_x_y_ranges(r.left() + i as f32 * 3.0..=r.right().min(r.left() + (i + 1) as f32 * 3.0), r.y_range());
                         let k = (part.center().x - r.left()) as f64 * step;
-                        mesh.add_colored_rect(part, s.color(c.moment(k, ed.p.fps)));
+                        let color = crate::ui::multicam::colour(ed, c, k).unwrap_or_else(|| s.color(c.moment(k, ed.p.fps)));
+                        mesh.add_colored_rect(part, color);
                     }
                     paint.add(mesh)
                 }
