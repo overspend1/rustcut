@@ -39,6 +39,7 @@ pub fn wants(args: &[String]) -> bool {
 pub fn run(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     #[cfg(windows)]
+    // SAFETY: it takes a number and only says no when there is no console
     unsafe {
         unsafe extern "system" {
             fn AttachConsole(process: u32) -> i32;

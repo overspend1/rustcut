@@ -227,6 +227,9 @@ msgstr "Рисует: {}"
 msgid "{} processor threads"
 msgstr "Потоков процессора: {}"
 
+msgid "The last crash of rustcut:\n{c}"
+msgstr "Последний сбой rustcut:\n{c}"
+
 msgid "{:.0} GB of memory"
 msgstr "{:.0} ГБ памяти"
 
@@ -653,6 +656,12 @@ msgstr "Robust Video Matting, авторы Lin, Yang, Saleemi и Sengupta"
 
 msgid "Finds people in a video, to take the background away"
 msgstr "Находит людей в видео, чтобы убрать фон"
+
+msgid "The file that listens was damaged and is deleted. Fetch it again"
+msgstr "Файл для распознавания речи повреждён и удалён. Загрузите его ещё раз"
+
+msgid "ffmpeg stood still, the file may be on a drive that is gone"
+msgstr "ffmpeg перестал отвечать. Возможно, диск с этим файлом отключён"
 
 msgid "Another window of rustcut is fetching it"
 msgstr "Это уже загружает другое окно rustcut"
@@ -7116,6 +7125,24 @@ msgstr "Решить позже"
 msgid "Ask again the next time rustcut starts"
 msgstr "Спросить снова при следующем запуске rustcut"
 
+msgid "This project was changed by somebody else"
+msgstr "Этот проект изменил кто-то другой"
+
+msgid "Another computer or program has saved {} since you opened it. Yours is not in that file yet."
+msgstr "Пока проект {} был открыт у вас, его сохранил другой компьютер или программа. Ваших изменений в этом файле ещё нет."
+
+msgid "Saves yours under a new name"
+msgstr "Сохранить ваш вариант под новым именем"
+
+msgid "Replace it with mine"
+msgstr "Заменить моим"
+
+msgid "The other one goes to the older versions of this project"
+msgstr "Чужой вариант останется среди прежних версий этого проекта"
+
+msgid "rustcut hit a bug while saving"
+msgstr "При сохранении в rustcut произошла ошибка"
+
 msgid "Some files are on another computer"
 msgstr "Часть файлов на другом компьютере"
 
@@ -7172,6 +7199,12 @@ msgstr "Проекты"
 
 msgid "Open a project from a folder"
 msgstr "Открыть проект из папки"
+
+msgid "Templates"
+msgstr "Шаблоны"
+
+msgid "Ready videos that only need your clips"
+msgstr "Готовое видео, нужны только ваши клипы"
 
 msgid "Or drop files anywhere"
 msgstr "Или перетащите файлы куда угодно"
@@ -11614,9 +11647,6 @@ msgstr "В этом проекте пока ничего нет"
 msgid "My template"
 msgstr "Мой шаблон"
 
-msgid "Templates"
-msgstr "Шаблоны"
-
 msgid "Choose one, drop your clips into it, done. Everything in it can be changed."
 msgstr "Выберите шаблон, перетащите в него свои клипы, и видео готово. Изменить можно всё."
 
@@ -12016,6 +12046,15 @@ msgstr "rustcut постарается работать дальше, но чт�
 msgid "It is best to undo your last change and restart rustcut."
 msgstr "Лучше отменить последнее изменение и перезапустить rustcut."
 
+msgid "rustcut crashed the last time"
+msgstr "В прошлый раз rustcut аварийно завершился"
+
+msgid "Your projects save themselves, so at most the last few seconds are gone."
+msgstr "Проекты сохраняются сами, так что пропасть могли только последние секунды."
+
+msgid "This is what is known about the crash. It has no names, files or folders in it, and helps to find the reason."
+msgstr "Вот что известно о сбое. Здесь нет имён, файлов и папок, а найти причину это поможет."
+
 msgid "Copy error"
 msgstr "Копировать ошибку"
 
@@ -12138,6 +12177,18 @@ msgstr "Выйти"
 msgid "Keep the example"
 msgstr "Сохранить пример"
 
+msgid "What do you want to learn?"
+msgstr "Чему хотите научиться?"
+
+msgid "What do you want to learn next?"
+msgstr "Чему хотите научиться дальше?"
+
+msgid "Back to my project"
+msgstr "К моему проекту"
+
+msgid "Start my own video"
+msgstr "Начать своё видео"
+
 msgid "You can cut videos now"
 msgstr "Теперь вы умеете монтировать"
 
@@ -12147,11 +12198,154 @@ msgstr "Всё остальное найдёт поиск. Напишите, ч�
 msgid "Stuck, or something is odd? Ask us, we like questions."
 msgstr "Что-то не получается или выглядит странно? Спросите нас, мы любим вопросы."
 
-msgid "Back to my project"
-msgstr "К моему проекту"
+msgid "Learn more"
+msgstr "Научиться ещё"
 
-msgid "Start my own video"
-msgstr "Начать своё видео"
+# ---------- ui/tutorial/lessons.rs ----------
+
+msgid "The first steps"
+msgstr "Первые шаги"
+
+msgid "Change a text and how it looks"
+msgstr "Изменить текст и его вид"
+
+msgid "Photos and videos on top of each other"
+msgstr "Фото и видео друг над другом"
+
+msgid "Transitions and effects"
+msgstr "Переходы и эффекты"
+
+msgid "Faster, slower, and a moment that stands still"
+msgstr "Ускорение, замедление и стоп-кадр"
+
+msgid "Cut to the beat of the music"
+msgstr "Склейки под бит музыки"
+
+msgid "Take away the background of a person"
+msgstr "Убрать фон за человеком"
+
+msgid "Record the screen, the webcam and your voice"
+msgstr "Записать экран, веб-камеру и голос"
+
+msgid "Let something move from here to there"
+msgstr "Движение из одного места в другое"
+
+msgid "My film"
+msgstr "Мой фильм"
+
+msgid "Double click the text in the player and write something else."
+msgstr "Дважды щёлкните по тексту в плеере и напишите что-нибудь другое."
+
+msgid "Click the text."
+msgstr "Щёлкните по тексту."
+
+msgid "Open the tab Text."
+msgstr "Откройте вкладку «Текст»."
+
+msgid "Everything about the text is here on the right. Click another style."
+msgstr "Справа есть всё, что можно изменить в тексте. Щёлкните по другому стилю."
+
+msgid "A text can also move when it comes and goes. Open Animation."
+msgstr "Текст может красиво появляться и исчезать. Откройте «Анимацию»."
+
+msgid "Choose how it comes in, the player shows it at once."
+msgstr "Выберите, как он появится. Плеер сразу это покажет."
+
+msgid "Open Media, all your files are there."
+msgstr "Откройте «Медиа», там лежат все ваши файлы."
+
+msgid "What lies higher on the timeline covers what is below. Drag this film onto the free space above the clips."
+msgstr "На таймлайне верхнее закрывает нижнее. Перетащите этот фильм на свободное место над клипами."
+
+msgid "Click the film that lies on top."
+msgstr "Щёлкните по фильму, который лежит сверху."
+
+msgid "Now it covers everything. Pull a corner to make it small."
+msgstr "Сейчас верхний фильм закрывает всё. Потяните за угол, чтобы его уменьшить."
+
+msgid "Drag it into a corner, and you see both at once."
+msgstr "Перетащите его в угол, и будут видны оба фильма сразу."
+
+msgid "A transition leads from one clip to the next. Open Transitions."
+msgstr "Переход соединяет один клип со следующим. Откройте «Переходы»."
+
+msgid "Drag one onto the cut between the clips, or press its +."
+msgstr "Перетащите любой на склейку между клипами или нажмите на нём +."
+
+msgid "Effects change the picture of a clip. Open Effects."
+msgstr "Эффекты меняют картинку клипа. Откройте «Эффекты»."
+
+msgid "Drag one onto a clip, or press its +. Its settings are on the right then."
+msgstr "Перетащите любой на клип или нажмите на нём +. Настройки эффекта появятся справа."
+
+msgid "A moment can stand still. Put the playhead where you like and press the snowflake."
+msgstr "Любой момент можно остановить. Поставьте плейхед куда хотите и нажмите на снежинку."
+
+msgid "Click a clip of the film."
+msgstr "Щёлкните по клипу с фильмом."
+
+msgid "Open Speed."
+msgstr "Откройте «Скорость»."
+
+msgid "Choose 2x. The clip gets shorter, and what comes after it moves up."
+msgstr "Выберите 2x. Клип станет короче, а всё, что дальше, придвинется."
+
+msgid "rustcut can write down what is said in a video. Open Text."
+msgstr "rustcut умеет записывать то, что говорят в видео. Откройте «Текст»."
+
+msgid "Open Captions."
+msgstr "Откройте «Субтитры»."
+
+msgid "Here it begins to listen. What it needs for that is fetched once, and only when you say so. Nobody speaks in our film, so close this window again."
+msgstr "Здесь запускается распознавание речи. Всё нужное для него скачивается один раз и только с вашего согласия. В нашем фильме никто не говорит, поэтому закройте окно."
+
+msgid "Press From speech and have a look."
+msgstr "Нажмите «Из речи» и посмотрите, что там."
+
+msgid "Click the music on the timeline."
+msgstr "Щёлкните по музыке на таймлайне."
+
+msgid "Now click a clip of the film."
+msgstr "Теперь щёлкните по клипу с фильмом."
+
+msgid "Open Sound."
+msgstr "Откройте «Звук»."
+
+msgid "rustcut hears the beat. Press Find the beat."
+msgstr "rustcut слышит бит. Нажмите «Найти бит»."
+
+msgid "Press Cut on the beat. The film gets a cut on every beat."
+msgstr "Нажмите «Резать под бит», и на каждом бите появится склейка."
+
+msgid "Open Effects."
+msgstr "Откройте «Эффекты»."
+
+msgid "No background leaves only the person in a video, without a green screen. Nobody is in our film, so this is only to know where it is."
+msgstr "«Без фона» оставляет в видео только человека, зелёный экран не нужен. В нашем фильме людей нет, просто запомните, где это."
+
+msgid "Open Tools and choose Record the screen. That only shows the panel, nothing is recorded yet."
+msgstr "Откройте «Инструменты» и выберите «Записать экран». Появится только панель, запись ещё не начнётся."
+
+msgid "Switch on what you want: the screen, the webcam, your voice, the sound of the computer. Each of them becomes a clip of its own. The button below starts and stops it."
+msgstr "Включите то, что нужно: экран, веб-камеру, голос, звук компьютера. Каждая запись станет отдельным клипом. Кнопка внизу начинает и останавливает запись."
+
+msgid "Press play and watch it fly."
+msgstr "Включите воспроизведение и посмотрите, как шар летит."
+
+msgid "Now go on in time: drag the playhead to the right."
+msgstr "Теперь перейдите к другому моменту: перетащите плейхед вправо."
+
+msgid "Click the balloon."
+msgstr "Щёлкните по шару."
+
+msgid "Drag the balloon somewhere else. rustcut keeps this place too and moves it from one to the other."
+msgstr "Перетащите шар в другое место. rustcut запомнит и его, а потом сам проведёт шар от одного места к другому."
+
+msgid "Open Position."
+msgstr "Откройте «Положение»."
+
+msgid "This diamond keeps the place of the balloon for this moment. Press it."
+msgstr "Этот ромб запоминает, где шар находится в этот момент. Нажмите на него."
 
 # ---------- ui/updating.rs ----------
 
@@ -12350,8 +12544,14 @@ msgstr "папка программы неизвестна"
 msgid "The update could not be prepared: {e}"
 msgstr "Не удалось подготовить обновление: {e}"
 
-msgid "The update could not be installed: {e}"
-msgstr "Не удалось установить обновление: {e}"
+msgid "Another window of rustcut has the update already. Close that one, then it goes in"
+msgstr "Обновление уже загружено в другом окне rustcut. Закройте его, и оно установится"
+
+msgid "The downloaded update is gone, somebody has deleted it. Look for updates again in the settings"
+msgstr "Загруженное обновление пропало, кто-то его удалил. Проверьте обновления ещё раз в настройках"
+
+msgid "The update could not be installed: {}"
+msgstr "Не удалось установить обновление: {}"
 
 # ---------- model/sound_effect.rs ----------
 

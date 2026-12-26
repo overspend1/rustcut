@@ -15,7 +15,7 @@ use crate::ui::widgets::{big, main, modal, seen, window};
 use crate::ui::{Ask, Editor, theme};
 use drafts::{Lost, Work, backup, claim, lost};
 use eframe::egui::{self, Align, Layout, RichText, TextEdit, vec2};
-use saver::Saver;
+use saver::{CHANGED, Known, Saver};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,7 +54,10 @@ pub struct State {
     /// rustcut has panicked with this project open
     hurt: bool,
     /// keeps other windows from opening the same project
-    claimed: Option<std::fs::File>,
+    claimed: Option<[std::fs::File; 2]>,
+    known: Known,
+    /// the window that says somebody else has written into the file
+    clash: bool,
     looked: bool,
     pub start: start::Start,
     lost: Vec<Lost>,
@@ -72,11 +75,11 @@ pub struct State {
 impl State {
     /// another project is opened
     pub fn forget(&mut self) {
-        (self.watch, self.show_missing, self.renaming) = Default::default();
+        (self.watch, self.show_missing, self.renaming, self.clash) = Default::default();
     }
     /// a question about a project is open, or about what a crash has left
     pub fn asks(&self) -> bool {
-        self.naming.is_some() || !self.lost.is_empty()
+        self.naming.is_some() || self.clash || !self.lost.is_empty()
     }
 }
 
@@ -205,12 +208,13 @@ impl Editor {
                 return false;
             }
             self.files.claimed = Some(lock);
+            self.files.known.set(Some(&path));
         } else if !(self.trust() && self.write_now()) {
             return false;
         }
         self.saved = self.p.clone();
         self.path = Some(path.clone());
-        (self.files.trouble, self.files.hurt) = (None, false);
+        (self.files.trouble, self.files.hurt, self.files.clash) = (None, false, false);
         self.files.sent = Some(self.p.clone());
         if let Some(s) = &self.files.saver {
             s.forget();
@@ -242,14 +246,20 @@ impl Editor {
             }
             return;
         };
-        self.write_now();
-        let Some(lock) = claim(&config_dir().join("autosave"), &to) else {
+        if !self.write_now() && !self.apart() {
+            return self.complain(self.files.trouble.clone().unwrap_or_default());
+        }
+        let folder = config_dir().join("autosave");
+        let lock = claim(&folder, &to).filter(|_| !same);
+        if lock.is_none() && !same {
             return self.complain("A project with this name is open in another rustcut window");
-        };
+        }
         if let Err(e) = std::fs::rename(&old, &to) {
             return self.complain(tf!("Could not rename the project: {e}"));
         }
-        self.files.claimed = Some(lock);
+        self.files.claimed = None;
+        self.files.claimed = lock.or_else(|| claim(&folder, &to));
+        self.files.known.moved(&to);
         self.settings.recent.retain(|p| *p != old);
         self.path = Some(to.clone());
         self.files.sent = None; // a draft beside it has the old name
@@ -308,7 +318,8 @@ impl Editor {
             return;
         }
         let ctx = self.ctx.clone();
-        let saver = self.files.saver.get_or_insert_with(|| Saver::new(config_dir(), move || ctx.request_repaint()));
+        let known = self.files.known.clone();
+        let saver = self.files.saver.get_or_insert_with(|| Saver::new(config_dir(), known, move || ctx.request_repaint()));
         match work {
             Some(w) => saver.keep(w, most),
             None => saver.forget(),
@@ -333,7 +344,10 @@ impl Editor {
                 }
                 Err(e) => {
                     if self.files.trouble.is_none() {
-                        self.complain(e.clone());
+                        self.files.clash = self.path.as_ref().is_some_and(|p| self.files.known.foreign(p));
+                        if !self.files.clash {
+                            self.complain(e.clone());
+                        }
                     }
                     self.files.trouble = Some(e);
                 }
@@ -392,6 +406,7 @@ impl Editor {
                 let back = self.path.clone().or(self.tutorial.tour.as_ref().and_then(|t| t.back()));
                 forget(self);
                 self.replace_project(Project::default(), None);
+                self.files.known.set(None);
                 self.files.claimed = None;
                 self.leave_start();
                 match then {
@@ -418,7 +433,11 @@ impl Editor {
                     Ok((p, _)) => {
                         forget(self);
                         self.files.claimed = lock.or(self.files.claimed.take());
+                        if p.openings().iter().any(|c| c.is_open()) {
+                            self.show_panel = Some(crate::ui::workspace::Panel::Template);
+                        }
                         self.replace_project(p, Some(path.clone()));
+                        self.files.known.set(Some(&path));
                         self.look_for_missing();
                         self.remember(&path);
                     }
@@ -437,7 +456,7 @@ impl Editor {
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        (self.files.trouble, self.files.hurt) = (None, false);
+        (self.files.trouble, self.files.hurt, self.files.clash) = (None, false, false);
         self.files.sent = Some(self.p.clone());
     }
 
@@ -486,6 +505,7 @@ impl Editor {
         let claimed = own.as_ref().and_then(|p| open.filter(|o| o.0 == *p).map(|o| o.1).or_else(|| claim(p)));
         let path = own.filter(|_| claimed.is_some());
         self.replace_project((*l.work.project).clone(), path.clone());
+        self.files.known.set(None);
         self.say_lost(l.told);
         self.look_for_missing();
         (self.files.claimed, self.files.hurt) = (claimed, false);
@@ -533,6 +553,8 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
         stop_export(ed, ctx);
     } else if ed.files.naming.is_some() {
         naming(ed, ctx);
+    } else if ed.files.clash {
+        clash(ed, ctx);
     } else if !ed.files.lost.is_empty() && !ed.files.start.open {
         drafts(ed, ctx);
     }
@@ -584,6 +606,30 @@ fn stop_export(ed: &mut Editor, ctx: &egui::Context) {
     if r.should_close() {
         ed.files.stopping = false;
     }
+}
+
+/// Somebody else has saved this project meanwhile: nothing is written until the person has chosen.
+fn clash(ed: &mut Editor, ctx: &egui::Context) {
+    let name = ed.path.as_ref().and_then(|p| p.file_stem()).unwrap_or_default().to_string_lossy().into_owned();
+    let (mut both, mut over) = (false, false);
+    let r = modal(ctx, "clash", 460.0, |ui| {
+        ui.heading(t!(CHANGED));
+        ui.add_space(4.0);
+        ui.label(tf!("Another computer or program has saved {} since you opened it. Yours is not in that file yet.", seen(&name)));
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            both = ui.add(main("Keep both")).on_hover_text(t!("Saves yours under a new name")).clicked();
+            over =
+                ui.add(big("Replace it with mine")).on_hover_text(t!("The other one goes to the older versions of this project")).clicked();
+        });
+    });
+    if both {
+        ed.ask_name(None, String::new());
+    } else if over {
+        ed.files.known.set(None);
+        (ed.files.sent, ed.files.trouble) = (None, None);
+    }
+    ed.files.clash = !(both || over || r.should_close());
 }
 
 fn naming(ed: &mut Editor, ctx: &egui::Context) {

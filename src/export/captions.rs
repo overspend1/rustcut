@@ -357,6 +357,19 @@ mod tests {
     }
 
     #[test]
+    fn random_bytes_in_captions() {
+        use crate::model::{fuzz::*, hostile::spoil};
+        let cues = [cue(1000, 2500, "a <b> {\\an8} \\N &amp;"), cue(3_661_040, 3_662_000, "Привет\nC")];
+        let files = [Kind::Srt, Kind::Vtt, Kind::Ass].map(|k| write(k, &cues, (&TextStyle::default(), 0.0, 1.0)));
+        for seed in Seeds::new(3000) {
+            let mut d = Dice::new(seed);
+            let file = d.pick(&files).unwrap();
+            let found = parse(&letters(&spoil(&mut d, file.as_bytes())).0);
+            assert!(found.cues.iter().all(|c| 0 <= c.start && c.start < c.end && c.end <= LATEST && !c.text.is_empty()), "{seed}");
+        }
+    }
+
+    #[test]
     fn broken_files_lose_only_what_is_broken() {
         let file = "1\n00:00:01,000 --> 00:00:02,000\nfirst\n\n2\n00:00:02,000 --> 00:00:03,000\n\n3\n00:00:0x,000 --> 00:00:04,000\nwrong time\n\n\
             4\n00:00:05,000 --> 00:00:04,000\nbackwards\n\n5\n00:00:06,000 --> 00:00:07,000\nleft --> right\n\nafter an empty line\n\n\

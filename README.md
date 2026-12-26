@@ -16,7 +16,7 @@ Editors that are easy keep putting things behind a subscription, up to the expor
 
 ## What you get
 
-Cutting, titles, transitions, effects, colour, sound. You know what an editor does. These are the parts we like most:
+Cutting, titles, transitions, effects, colour, sound, templates that only need your clips. You know what an editor does. These are the parts we like most:
 
 <img src="docs/speech.webp" width="36%" align="right" hspace="16" vspace="10" alt="A caption under a picture of the desert">
 
@@ -36,7 +36,7 @@ Cutting, titles, transitions, effects, colour, sound. You know what an editor do
 
 <br clear="both">
 
-<img src="docs/crabs/cry.png" height="26" alt=""> What it can not do yet: edit several cameras at once, templates, plugins. The [roadmap](ROADMAP.md) has the long list, with what is done and what is only half done.
+<img src="docs/crabs/cry.png" height="26" alt=""> What it can not do yet: edit several cameras at once, plugins. The [roadmap](ROADMAP.md) has the long list, with what is done and what is only half done.
 
 <a id="install"></a>
 

@@ -400,7 +400,7 @@ fn work() {
 }
 #[cfg(not(test))]
 fn model() -> Option<Vec<u8>> {
-    std::fs::read(PEOPLE.path()?).ok()
+    PEOPLE.path().filter(|_| PEOPLE.right()).and_then(|p| std::fs::read(p).ok())
 }
 #[cfg(test)]
 use tests::model;

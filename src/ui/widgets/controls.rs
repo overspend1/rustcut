@@ -289,6 +289,19 @@ pub fn long_menu(ui: &mut Ui, lines: impl FnOnce(&mut Ui)) {
     egui::ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, lines);
 }
 
+/// A line of a list with a tick when it is done.
+pub fn ticked(ui: &mut Ui, on: bool, name: &str) -> Response {
+    let name = t!(name);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), theme::BAR), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
+    under(ui.painter(), rect, &r, false, theme::RAISED);
+    if on {
+        icons::paint(ui.painter(), rect.left_center() + vec2(14.0, 0.0), icons::CHECK, 14.0, theme::GOOD, false);
+    }
+    super::elide(ui.painter(), rect.left_center() + vec2(30.0, 0.0), rect.width() - 36.0, name, theme::BODY, theme::TEXT);
+    r
+}
+
 pub fn item(ed: &mut Editor, ui: &mut Ui, a: Action, on: bool) {
     let key = keys::pretty(keys::bound(&ed.settings.keys, a));
     if ui.add_enabled(on, Button::new(a.name()).shortcut_text(RichText::new(key).weak())).clicked() {

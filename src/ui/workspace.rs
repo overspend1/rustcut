@@ -591,11 +591,13 @@ impl Workspace {
 
 /// A panel too narrow for its rows can be moved sideways, nothing is cut off for good.
 fn at_least(ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)) {
-    if ui.available_width() >= inspector::NARROW {
+    // the rows, and the bar beside them that scrolls
+    let least = inspector::NARROW + inspector::BAR;
+    if ui.available_width() >= least {
         return add(ui);
     }
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
-        ui.set_width(inspector::NARROW);
+        ui.set_width(least);
         add(ui)
     });
 }

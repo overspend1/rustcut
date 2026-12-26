@@ -1,5 +1,4 @@
 use crate::model::*;
-use crate::ui::files;
 use crate::ui::tracing::Then;
 use crate::ui::workspace::Panel;
 use crate::ui::{Ask, Editor, keys, theme};
@@ -508,7 +507,7 @@ impl Editor {
             Action::Export => self.show_export = true,
             Action::Settings => self.show_settings = true,
             Action::Search => self.search = Some(Default::default()),
-            Action::Tutorial => self.leave_for(files::Then::Tutorial),
+            Action::Tutorial => self.tutorial.list = true,
             Action::Undo if self.alike_back() => {}
             Action::Undo => self.undo(),
             Action::Redo => self.redo(),

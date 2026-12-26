@@ -446,7 +446,8 @@ pub fn keys<S: Into<Slot> + Copy>(ed: &mut Editor, ui: &mut Ui, rect: Rect, line
     }
     let on = here > 0 && all;
     let animated = !frames.is_empty();
-    if !animated && !ui.rect_contains_pointer(line) {
+    let asked = slots[0] == Param::X.into() && ed.tutorial.asks("key_place");
+    if !animated && !asked && !ui.rect_contains_pointer(line) {
         return;
     }
     let (before, after) = (frames.iter().filter(|t| **t < head).max().copied(), frames.iter().filter(|t| **t > head).min().copied());
@@ -462,7 +463,11 @@ pub fn keys<S: Into<Slot> + Copy>(ed: &mut Editor, ui: &mut Ui, rect: Rect, line
         _ if on => t!("Remove this key"),
         _ => t!("Add a key: the value changes over time from here"),
     };
-    let diamond = icon(&area, cell(if roomy { 1.0 } else { 0.0 }), hint, |paint, r, color| {
+    let place = cell(if roomy { 1.0 } else { 0.0 });
+    if asked {
+        crate::ui::tutorial::spot(ui, "key_place", place);
+    }
+    let diamond = icon(&area, place, hint, |paint, r, color| {
         let color = match () {
             _ if animated => theme::KEY,
             _ if here == 0 => theme::ON,
