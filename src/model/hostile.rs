@@ -1,5 +1,6 @@
 //! Project files from strangers: every number and every name in a project that uses everything, one after the other with
 //! something else in its place.
+use super::fuzz::{Dice, Seeds};
 use super::*;
 use serde_json::{Value as Json, json};
 
@@ -139,21 +140,83 @@ pub fn full() -> Project {
     p
 }
 
-/// the places of all numbers in it
-fn numbers(j: &Json, at: String, out: &mut Vec<String>) {
+/// the places in it that are `wanted`
+pub fn places(j: &Json, at: String, wanted: fn(&Json) -> bool, out: &mut Vec<String>) {
+    if wanted(j) {
+        out.push(at.clone());
+    }
     match j {
-        Json::Number(_) => out.push(at),
-        Json::Array(a) => a.iter().enumerate().for_each(|(i, j)| numbers(j, format!("{at}/{i}"), out)),
-        Json::Object(o) => o.iter().for_each(|(k, j)| numbers(j, format!("{at}/{}", k.replace('/', "~1")), out)),
+        Json::Array(a) => a.iter().enumerate().for_each(|(i, j)| places(j, format!("{at}/{i}"), wanted, out)),
+        Json::Object(o) => o.iter().for_each(|(k, j)| places(j, format!("{at}/{}", k.replace('/', "~1")), wanted, out)),
         _ => {}
     }
+}
+
+/// What opening makes of this. None when it is refused.
+fn opened(what: String, j: &Json) -> Option<(String, Result<Project, String>)> {
+    // through text, like a real file
+    let mut p: Project = serde_json::from_str(&j.to_string()).ok()?;
+    match std::panic::catch_unwind(move || p.check().is_ok().then_some(p)) {
+        Ok(p) => Some((what, Ok(p?))),
+        Err(e) => Some((what, Err(format!("PANIC while it is opened: {}", said(e))))),
+    }
+}
+
+/// some bytes of a file changed, taken out, or put in twice
+pub fn spoil(d: &mut Dice, file: &[u8]) -> Vec<u8> {
+    let mut out = file.to_vec();
+    for _ in 0..=d.below(6) {
+        let at = d.below(out.len());
+        let to = (at + d.below(40)).min(out.len());
+        match d.below(4) {
+            0 if at < out.len() => out[at] = d.below(256) as u8,
+            1 => _ = out.drain(at..to),
+            2 => {
+                let part = out[at..to].to_vec();
+                let into = d.below(out.len());
+                out.splice(into..into, part);
+            }
+            _ => {
+                let odd = [&b"-1"[..], b"99999999999999999999", b"nan", b"\0", b"\xff\xfe", b"\xd0", b"1e999", b"\n\n", b"\"", b"{"];
+                out.splice(at..at, d.pick(&odd).unwrap().iter().copied());
+            }
+        }
+    }
+    out
+}
+
+/// Files with a few things wrong at once: values that belong somewhere else, or that nobody would write.
+fn mixed_up() -> impl Iterator<Item = (String, Result<Project, String>)> {
+    let whole = serde_json::to_value(full()).unwrap();
+    let mut all = vec![];
+    places(&whole, String::new(), |_| true, &mut all);
+    all.retain(|at| !at.is_empty());
+    Seeds::new(400).filter_map(move |seed| {
+        let (mut d, mut j, mut what) = (Dice::new(seed), whole.clone(), format!("FUZZ_SEED={seed}"));
+        for _ in 0..=d.below(5) {
+            let at = d.pick(&all).unwrap();
+            let alike = |a: &Json, b: &Json| std::mem::discriminant(a) == std::mem::discriminant(b);
+            let odd = [json!(null), json!(-1), json!(1e30), json!(u64::MAX), json!(""), json!("\0/\\'"), json!([]), json!({}), json!(true)];
+            let old = whole.pointer(&at).unwrap();
+            // mostly one of the same kind, or hardly any of them could be read
+            let new = match d.below(12) {
+                0 => d.pick(&odd),
+                _ => (0..200).find_map(|_| whole.pointer(&d.pick(&all)?).filter(|new| alike(new, old))).cloned(),
+            };
+            if let (Some(old), Some(new)) = (j.pointer_mut(&at), new) {
+                what += &format!(" {at}");
+                *old = new;
+            }
+        }
+        opened(what, &j)
+    })
 }
 
 /// Every one of these files, and what is wrong with it. Those that are refused are fine.
 pub fn spoiled() -> impl Iterator<Item = (String, Result<Project, String>)> {
     let whole = serde_json::to_value(full()).unwrap();
     let mut all = vec![];
-    numbers(&whole, String::new(), &mut all);
+    places(&whole, String::new(), Json::is_number, &mut all);
     let bad = || {
         [
             json!(0),
@@ -173,14 +236,7 @@ pub fn spoiled() -> impl Iterator<Item = (String, Result<Project, String>)> {
     all.into_iter().flat_map(move |at| bad().map(|b| (at.clone(), b))).filter_map(move |(at, bad)| {
         let mut j = whole.clone();
         *j.pointer_mut(&at).unwrap() = bad.clone();
-        // through text, like a real file
-        let mut p: Project = serde_json::from_str(&j.to_string()).ok()?;
-        let p = std::panic::catch_unwind(move || p.check().is_ok().then_some(p));
-        let what = format!("{at} = {bad}");
-        match p {
-            Ok(p) => Some((what, Ok(p?))),
-            Err(e) => Some((what, Err(format!("PANIC while it is opened: {}", said(e))))),
-        }
+        opened(format!("{at} = {bad}"), &j)
     })
 }
 
@@ -190,9 +246,47 @@ fn said(e: Box<dyn std::any::Any + Send>) -> String {
 
 #[test]
 fn numbers_nobody_wrote() {
+    all_open(spoiled());
+}
+
+#[test]
+fn a_number_that_two_clips_have() {
+    let mut p = full();
+    let (leader, follower) = (p.tracks[0].clips[0].id, p.all_tracks().flat_map(|t| &t.clips).find(|c| c.follow.is_some()).unwrap().id);
+    let place = |id| p.tracks.iter().position(|t| t.clips.iter().any(|c| c.id == id)).unwrap();
+    let (a, b) = (place(leader), place(follower));
+    p.tracks[b].clips.iter_mut().find(|c| c.id == follower).unwrap().id = leader;
+    assert_ne!(a, b);
+    p.check().unwrap();
+}
+
+#[test]
+fn random_damage_closes_nothing() {
+    all_open(mixed_up());
+}
+
+#[test]
+fn random_bytes_close_nothing() {
+    let d = crate::media::tests::dir("bytes");
+    let file = d.join("p.rustcut");
+    full().save(&file).unwrap();
+    let project = std::fs::read(&file).unwrap();
+    let cube = Cube::plain(3).text();
+    let mut good = 0;
+    for seed in Seeds::new(300) {
+        let mut dice = Dice::new(seed);
+        std::fs::write(&file, spoil(&mut dice, &project)).unwrap();
+        good += Project::load(&file).is_ok() as usize;
+        let _ = Cube::parse("a", &String::from_utf8_lossy(&spoil(&mut dice, cube.as_bytes())));
+    }
+    println!("{good} projects still open");
+    crate::media::tests::clear(&d);
+}
+
+/// Edits, saves and looks at every one of these, what panics or comes back different is told at the end.
+fn all_open(all: impl Iterator<Item = (String, Result<Project, String>)>) {
     let mut wrong = vec![];
     let mut n = 0;
-    let all = spoiled();
     // quiet only for this thread, others run at the same time and have something to say
     let (before, me) = (std::panic::take_hook(), std::thread::current().id());
     std::panic::set_hook(Box::new(move |p| {

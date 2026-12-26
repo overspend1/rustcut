@@ -387,6 +387,7 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         }
         let name: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dir.as_os_str()).chain([0]).collect();
         let mut free = 0;
+        // SAFETY: the name ends with a 0, the numbers that are not wanted may be null
         let ok = unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
         (ok != 0).then_some(free)
     }

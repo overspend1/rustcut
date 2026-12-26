@@ -1,7 +1,7 @@
 //! The editor as a whole, without a window: random edits and commands, and whether undo, picture and sound hold.
 use crate::audio::Mixer;
 use crate::media::tests::{clear, dir, make};
-use crate::model::fuzz::{Dice, sound, start, step};
+use crate::model::fuzz::{Dice, Seeds, sound, start, step};
 use crate::model::*;
 use crate::render::{Gpu, Renderer};
 use crate::ui::{Action, Drop, Editor, Swap};
@@ -16,7 +16,6 @@ fn same(a: &Project, b: &Project) -> bool {
 
 #[test]
 fn random_commands_can_be_undone() {
-    let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
     let d = dir("commands");
     let video = |secs: &str| format!("testsrc=s=64x36:r=30:d={secs}");
     let tone = |secs: &str| format!("sine=440:d={secs}");
@@ -87,11 +86,10 @@ fn random_commands_can_be_undone() {
     let mut ed = Editor::new(ctx, Renderer::new(Gpu::headless().unwrap()));
     ed.settings.undo_steps = 10_000;
     let (mut mixer, mut block) = (Mixer::new(None), vec![[0f32; 2]; 700]);
-    let begin = std::time::Instant::now();
-    let more = |seed| number("FUZZ_SECS").map_or(seed <= 12, |s| begin.elapsed().as_secs() < s);
     let mut words = std::collections::BTreeSet::new();
-    let mut seed = number("FUZZ_SEED").unwrap_or(1);
-    while more(seed) {
+    let mut projects = 0;
+    for seed in Seeds::new(12) {
+        projects += 1;
         let mut dice = Dice::new(seed);
         ed.replace_project(first.clone(), None);
         let mut states = vec![ed.p.clone()];
@@ -166,9 +164,8 @@ fn random_commands_can_be_undone() {
             ed.redo();
         }
         assert!(same(&ed.p, &last) && !Arc::ptr_eq(&ed.p, &states[0]), "seed {seed}: redo gives another project");
-        seed += 1;
     }
-    println!("{} projects, steps: {words:#?}", seed - 1);
+    println!("{projects} projects, steps: {words:#?}");
     drop(ed);
     clear(&d);
 }

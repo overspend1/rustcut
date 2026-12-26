@@ -22,6 +22,12 @@ New ones go on top of their section. If you want to change one, bring a reason t
 
 ## Technology
 
+- **Files on another computer wait for a yes to that computer.** (December 2026) Windows logs in wherever a path leads, so a project from a stranger could make it knock at theirs. The path is out of reach in the program itself (`model/away.rs`) and not checked by everyone who opens files, or one would be forgotten. Drives with a letter count as local, somebody has connected them.
+- **ffmpeg gets a list of kinds of files it may open,** not of those it may not: a playlist or a script opens other files, and a new kind of them would be missing on the second list. A test says when ffmpeg knows a kind that is on neither.
+- **A project that somebody else has saved is never written over.** The content decides and not the date, programs that sync files change that without a reason. There is no merging: keep both, or replace.
+- **An update that was cut off goes back and not on,** because the half that is there may be why it stopped. The program itself is moved last.
+- **A crash is noted by the program that dies.** A second program that watches would see more, but it would have to be started, updated and explained on three systems. Callers are guesses on Linux: what lies on the stack and looks like a way back.
+- **Names of caches may change with a new Rust** (`DefaultHasher`), then they are made once more. Names of locks and backups may not, those are FNV.
 - **The English text is the key of a translation,** not a name like `menu.split`. So the code reads as before, nobody has to invent names, and a missing translation is plain English. The price is that a changed text loses its translation, and that a word with two meanings needs a context. The files are .po because translators have programs and websites for them, we read them with forty lines of our own.
 - **Languages bend words in the .po file,** and the code only hands them over: `непрозрачность{=ж}` and `{what|ж:Изменена|м:Изменён}`. A rule for each language in the code would be more than the translations themselves, and nobody who translates could correct it. Names that somebody typed stay as they are.
 - **What a language still can not say in its own way,** because the code puts it side by side: the summary of an export and the marks on a clip (short facts, one after the other), a number with a word before and behind it in one field ("every 10 min"), "12 found" beside "are markers Kick now", and the notes after an export, which are whole sentences in a fixed order.

@@ -140,6 +140,7 @@ fn system() -> Vec<String> {
         }
         const NAMES: u32 = 8;
         let (mut count, mut names, mut size) = (0, [0u16; 512], 512);
+        // SAFETY: the list has as many letters as it is told
         let known = unsafe { GetUserPreferredUILanguages(NAMES, &mut count, names.as_mut_ptr(), &mut size) } != 0;
         let names = String::from_utf16_lossy(&names[..if known { (size as usize).min(512) } else { 0 }]);
         names.split('\0').filter(|n| !n.is_empty()).map(Into::into).collect()

@@ -93,6 +93,7 @@ src/
   lang.rs    the language of the window: `t!`, `tf!`, plural forms, the language of the system. Every folder may use it. The files are in lang/
   cli.rs     rustcut render ...
   checkup.rs tries every decoder and encoder, for Settings > Check this computer and `rustcut check`
+  crash.rs   the note that stays when the program dies without a panic, what is in it no longer allocates or locks
   update.rs  finds, checks and installs new releases, made by tools/release.sh
   lock.rs    `Mutex` and `Condvar` for everybody: they go on after a panic. `caught` for work that somebody waits for
   fetch.rs   the large files some tools need: a table with address, size and sum, fetched after a click (ui/fetching), kept until somebody deletes them

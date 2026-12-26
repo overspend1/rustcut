@@ -177,26 +177,27 @@ mod tests {
         let file = d.join("p.rustcut");
         let of = |path: &str| Media { path: path.into(), dur: 1.0, ..Default::default() };
         let (far, other) = (r"\\Away-One\films\a.mp4", r"\\away-two\films\b.mp4");
-        let mut p = Project { media: vec![of(far), of(other), of("/films/c.mp4")], next_id: 9, ..Default::default() };
+        let mut p =
+            Project { media: vec![of(far), of(other), of("/films/c.mp4"), of(r"\\.\pipe\d.mp4")], next_id: 9, ..Default::default() };
         p.media.iter_mut().zip(1..).for_each(|(m, id)| m.id = id);
         p.save(&file).unwrap();
 
         let written = |p: &Project| p.packed().media.iter().map(|m| m.path.to_string_lossy().into_owned()).collect::<Vec<_>>();
         let holds = |p: &Project| p.media.iter().map(|m| held(&m.path)).collect::<Vec<_>>();
         let mut p = Project::load(&file).unwrap();
-        assert_eq!(holds(&p), [true, true, false]);
+        assert_eq!(holds(&p), [true, true, false, true]);
         let e = std::fs::metadata(&p.media[0].path).unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput, "no system was asked");
         assert!(crate::media::probe(&p.media[0].path).is_err() && crate::media::thumbs(&p.media[0]).is_none());
         assert_eq!(computer(&p.media[0].path).as_deref(), Some("away-one"));
 
-        assert_eq!(written(&p), [far, other, "/films/c.mp4"], "the file keeps what was in it");
+        assert_eq!(written(&p), [far, other, "/films/c.mp4", r"\\.\pipe\d.mp4"], "the file keeps what was in it");
         p.save(&file).unwrap();
-        assert_eq!(holds(&Project::load(&file).unwrap()), [true, true, false]);
+        assert_eq!(holds(&Project::load(&file).unwrap()), [true, true, false, true]);
         allow("AWAY-ONE");
         p.hold();
-        assert_eq!((holds(&p), p.media[0].path.clone()), (vec![false, true, false], far.into()));
-        assert_eq!(holds(&Project::load(&file).unwrap()), [false, true, false]);
+        assert_eq!((holds(&p), p.media[0].path.clone()), (vec![false, true, false, true], far.into()));
+        assert_eq!(holds(&Project::load(&file).unwrap()), [false, true, false, true]);
         crate::media::tests::clear(&d);
     }
 }

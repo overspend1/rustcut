@@ -28,6 +28,7 @@ pub fn prepare() {
         &[ns_string!("NSTreatUnknownArgumentsAsOpen"), ns_string!("ApplePressAndHoldEnabled")],
         &[ns_string!("NO") as &AnyObject, ns_string!("NO")],
     );
+    // SAFETY: the values are texts, as these defaults want them
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&no) };
     // a hidden window is slowed down otherwise, and its export with it
     let info = NSProcessInfo::processInfo();
@@ -57,6 +58,7 @@ pub fn prepare() {
         app.setDelegate(winit.as_deref());
     });
     let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: the block lives in the observer, which nobody takes away
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(NSApplicationWillFinishLaunchingNotification), None, None, &teach) };
 }
 

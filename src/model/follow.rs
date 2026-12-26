@@ -139,7 +139,7 @@ impl Project {
     pub(super) fn tidy_follow(&mut self) {
         let ids: Vec<Id> = self.tracks.iter().flat_map(|t| &t.clips).filter(|c| c.follow.is_some()).map(|c| c.id).collect();
         for id in ids {
-            let f = self.clip(id).and_then(|c| c.follow).unwrap();
+            let Some(f) = self.clip(id).and_then(|c| c.follow) else { continue };
             let sane = f
                 .rest
                 .iter()

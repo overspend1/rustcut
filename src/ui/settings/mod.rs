@@ -176,12 +176,16 @@ impl Settings {
     }
     pub fn load() -> Settings {
         let file = config_dir().join("settings.json");
+        // a key and maybe a password, drafts and older versions of projects: nobody else on this computer needs to read those
+        #[cfg(unix)]
+        let _ = std::fs::set_permissions(config_dir(), std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let mut s = Settings::default();
         if let Ok(bytes) = std::fs::read(&file) {
+            let text = String::from_utf8_lossy(&bytes);
             let whole;
-            (s, whole) = read(&String::from_utf8_lossy(&bytes));
+            (s, whole) = read(&text);
             if !whole {
-                let _ = std::fs::write(config_dir().join("settings.broken.json"), bytes);
+                let _ = std::fs::write(config_dir().join("settings.broken.json"), without_secrets(&text));
             }
         }
         s.was = Was::now(&s);
@@ -196,6 +200,14 @@ impl Settings {
         self.was = was;
         r.map_err(|e| tf!("could not save the settings: {e}"))
     }
+}
+
+/// The text of a damaged file, whatever it looks like, without what is nobody's business.
+fn without_secrets(text: &str) -> String {
+    let secret = |l: &&str| ["\"freesound_key\"", "\"proxy\"", "://"].iter().any(|s| l.contains(s));
+    // we write a line for each value
+    let end = if text.contains('\n') { '\n' } else { ',' };
+    text.split_inclusive(end).filter(|l| !secret(l)).collect()
 }
 
 /// Take every field that makes sense and the default for the others. False when something was dropped.

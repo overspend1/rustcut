@@ -123,7 +123,7 @@ mod system {
     pub fn screens() -> Result<Vec<Screen>, String> {
         unsafe extern "system" fn each(monitor: isize, _: isize, _: *mut [i32; 4], data: isize) -> i32 {
             let mut i = Info { size: size_of::<Info>() as u32, all: [0; 4], work: [0; 4], flags: 0, name: [0; 32] };
-            // both pointers live as long as the call below
+            // SAFETY: both pointers live as long as the call below
             unsafe {
                 if GetMonitorInfoW(monitor, &mut i) != 0 {
                     let [l, t, r, b] = i.all;
@@ -137,6 +137,7 @@ mod system {
             1
         }
         let mut all: Vec<Screen> = vec![];
+        // SAFETY: `each` runs only during this call, and gets the list as its last argument
         unsafe { EnumDisplayMonitors(0, std::ptr::null(), each, &mut all as *mut _ as isize) };
         Ok(all)
     }
@@ -145,7 +146,7 @@ mod system {
         unsafe extern "system" fn each(window: isize, data: isize) -> i32 {
             const OWNER: u32 = 4;
             const CLOAKED: u32 = 14;
-            // all pointers live as long as the call below
+            // SAFETY: all pointers live as long as the call below
             unsafe {
                 let (mut process, mut cloaked, mut at, mut text) = (0, 0, [0; 4], [0u16; 256]);
                 GetWindowThreadProcessId(window, &mut process);
@@ -163,6 +164,7 @@ mod system {
             1
         }
         let mut all: Vec<Screen> = vec![];
+        // SAFETY: `each` runs only during this call, and gets the list as its last argument
         unsafe { EnumWindows(each, &mut all as *mut _ as isize) };
         all
     }
@@ -175,6 +177,7 @@ mod system {
             // alt 1, ctrl 2, shift 4, and no repeats while it is held
             let with = c.alt as u32 | (c.ctrl as u32) << 1 | (c.shift as u32) << 2 | 0x4000;
             let key = c.letter.map_or(0x6F + c.f as u32, |l| l as u32);
+            // SAFETY: it takes only numbers
             Listener(unsafe { RegisterHotKey(0, 1, with, key) } != 0)
         }
         /// nobody else has it
@@ -183,6 +186,7 @@ mod system {
         }
         pub fn pressed(&mut self) -> bool {
             const HOTKEY: u32 = 0x312;
+            // SAFETY: a MSG is 48 bytes, and it is only looked for on this thread
             self.0 && unsafe { PeekMessageW(&mut [0; 6], 0, HOTKEY, HOTKEY, 1) } != 0
         }
     }
@@ -190,6 +194,7 @@ mod system {
     impl Drop for Listener {
         fn drop(&mut self) {
             if self.0 {
+                // SAFETY: it takes only numbers
                 unsafe { UnregisterHotKey(0, 1) };
             }
         }

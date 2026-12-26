@@ -303,7 +303,7 @@ fn work(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Progres
         c.args(["-i", "pipe:0"]).stdin(Stdio::piped());
     }
     if wants_sound && has_sound {
-        c.args(["-f", "f32le", "-ar", &rate, "-ch_layout", speakers.code(), "-i"]).arg(sound);
+        c.args(["-f", "f32le", "-ar", &rate, "-ch_layout", speakers.code(), "-i"]).arg(input(sound));
     } else if !picture {
         return Err(t!("there is no sound to export").into());
     }
