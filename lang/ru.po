@@ -98,6 +98,15 @@ msgstr "Не удалось записать в {}: {}"
 msgid "The recording stopped: {}"
 msgstr "Запись остановилась: {}"
 
+msgid "The disk is so slow that the end of the recording may be missing."
+msgstr "Диск не успевает: конец записи мог не сохраниться."
+
+msgid "rustcut hit a bug while recording, the end may be missing."
+msgstr "в rustcut произошла ошибка во время записи, её конец мог не сохраниться."
+
+msgid "The disk is too slow to keep up with the sound."
+msgstr "Диск не успевает записывать звук."
+
 msgid "This folder is full of recordings."
 msgstr "В этой папке слишком много записей."
 
@@ -7083,6 +7092,9 @@ msgstr "Не удалось сохранить, попробуйте другу�
 msgid "a moment ago"
 msgstr "только что"
 
+msgid "After a bug, the project itself is as it was before"
+msgstr "После ошибки, проект остался прежним"
+
 msgid "Continue where you left off?"
 msgstr "Продолжить с того же места?"
 
@@ -7186,6 +7198,12 @@ msgstr "Не сохранено"
 
 msgid "{e}. rustcut keeps trying, and a copy is in its own folder"
 msgstr "{e}. rustcut продолжает попытки, копия лежит в его папке"
+
+msgid "Kept beside the project"
+msgstr "Хранится отдельно"
+
+msgid "After a bug nothing goes into the project file by itself. The next start offers both, or save now to put it in"
+msgstr "После ошибки файл проекта сам не меняется. При следующем запуске можно выбрать любой из двух вариантов, а если сохранить сейчас, изменения попадут в проект"
 
 msgid "Saving"
 msgstr "Сохранение"
@@ -10680,6 +10698,9 @@ msgstr "Микрофон ещё не готов."
 
 msgid "{why} Switch it off to record without it."
 msgstr "{why} Чтобы записать без него, выключите микрофон."
+
+msgid "Windows did not leave the small window with the time out of the picture, so it is in the video"
+msgstr "Windows не убрала окошко со временем из кадра, поэтому его видно на видео"
 
 msgid "The recording is in {}"
 msgstr "Запись лежит в {}"

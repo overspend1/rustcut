@@ -115,6 +115,16 @@ fn keys_that_can_be_heard_everywhere() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn the_recorder_ends_with_us() {
+    let args = ["-v", "error", "-nostdin", "-re", "-f", "lavfi", "-i", "color=black", "-f", "null", "-"];
+    let mut child = crate::media::ffmpeg().args(args).spawn().unwrap();
+    let tied = together(&child);
+    let _ = child.kill().and_then(|_| child.wait());
+    assert!(tied);
+}
+
 #[test]
 fn the_disk_has_room() {
     let free = free_space(&std::env::temp_dir().join("not/there")).unwrap();

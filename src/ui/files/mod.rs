@@ -51,6 +51,8 @@ pub struct State {
     sent_at: Option<Instant>,
     /// why the last write failed
     pub trouble: Option<String>,
+    /// rustcut has panicked with this project open
+    hurt: bool,
     /// keeps other windows from opening the same project
     claimed: Option<std::fs::File>,
     looked: bool,
@@ -165,7 +167,7 @@ impl Editor {
     /// Save now. Projects with a name do this by themselves too, here they also get a backup.
     pub fn save(&mut self) {
         match self.path.clone() {
-            Some(path) if self.write_now() => {
+            Some(path) if self.trust() && self.write_now() => {
                 backup(&config_dir().join("backups"), &path);
                 self.say("Saved");
             }
@@ -203,12 +205,12 @@ impl Editor {
                 return false;
             }
             self.files.claimed = Some(lock);
-        } else if !self.write_now() {
+        } else if !(self.trust() && self.write_now()) {
             return false;
         }
         self.saved = self.p.clone();
         self.path = Some(path.clone());
-        self.files.trouble = None;
+        (self.files.trouble, self.files.hurt) = (None, false);
         self.files.sent = Some(self.p.clone());
         if let Some(s) = &self.files.saver {
             s.forget();
@@ -250,11 +252,38 @@ impl Editor {
         self.files.claimed = Some(lock);
         self.settings.recent.retain(|p| *p != old);
         self.path = Some(to.clone());
+        self.files.sent = None; // a draft beside it has the old name
         self.remember(&to);
     }
 
     pub fn find_missing(&mut self) {
         self.files.show_missing = true;
+    }
+
+    /// A panic came out of the middle of a frame. What that frame did to the project may be half done, so it is taken back to
+    /// `before`, unless another one was opened. From now on the file is left as it is until somebody saves on purpose.
+    pub fn after_a_bug(&mut self, before: Arc<Project>, opened: usize) {
+        if self.opened() == opened {
+            self.p = before;
+        }
+        self.files.hurt = true;
+        self.hand_over();
+    }
+    /// write down what waits, now
+    pub fn flush(&self) {
+        self.files.saver.iter().for_each(|s| s.flush());
+    }
+    /// are changes kept beside the project file and not in it
+    fn apart(&self) -> bool {
+        self.files.hurt && self.path.is_some()
+    }
+    /// Somebody wants the project in its file, also after a bug. The file from before stays as a backup.
+    fn trust(&mut self) -> bool {
+        if let Some(path) = self.path.as_ref().filter(|_| self.apart()) {
+            backup(&config_dir().join("backups"), path);
+        }
+        self.files.hurt = false;
+        true
     }
 
     /// bring the project file up to date, false when that failed
@@ -274,7 +303,7 @@ impl Editor {
         self.files.sent = Some(self.p.clone());
         self.files.sent_at = Some(Instant::now());
         let most = Duration::from_secs(self.settings.autosave_secs);
-        let work = self.unsaved().then(|| Work { path: self.path.clone(), project: self.p.clone() });
+        let work = self.unsaved().then(|| Work { path: self.path.clone(), project: self.p.clone(), apart: self.apart() });
         if work.is_none() && self.files.saver.is_none() {
             return;
         }
@@ -296,7 +325,7 @@ impl Editor {
             match r {
                 Ok(()) => {
                     self.files.trouble = None;
-                    if w.path.is_some() {
+                    if w.path.is_some() && !w.apart {
                         self.saved = w.project;
                         // undone while it was being written: look again
                         self.files.sent = None;
@@ -332,7 +361,11 @@ impl Editor {
             return self.say("The recording has ended and goes on the timeline. Do that again to leave the project");
         }
         if self.path.is_some() {
-            if self.write_now() { self.go(then) } else { self.ask_name(Some(then), self.files.trouble.clone().unwrap_or_default()) }
+            if self.write_now() || self.apart() && self.files.trouble.is_none() {
+                self.go(then)
+            } else {
+                self.ask_name(Some(then), self.files.trouble.clone().unwrap_or_default())
+            }
         } else if self.unsaved() {
             self.ask_name(Some(then), String::new())
         } else {
@@ -349,7 +382,7 @@ impl Editor {
     }
 
     fn go(&mut self, then: Then) {
-        let forget = |ed: &Editor| ed.files.saver.iter().for_each(|s| s.forget());
+        let forget = |ed: &Editor| ed.files.saver.iter().for_each(|s| if ed.apart() { s.leave() } else { s.forget() });
         match then {
             Then::Template(from) => {
                 self.go(Then::New);
@@ -404,7 +437,7 @@ impl Editor {
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        self.files.trouble = None;
+        (self.files.trouble, self.files.hurt) = (None, false);
         self.files.sent = Some(self.p.clone());
     }
 
@@ -446,11 +479,16 @@ impl Editor {
 
     /// continue with a draft
     fn restore(&mut self, l: Lost) {
-        let path = l.work.path.clone().filter(|p| l.told.is_empty() && claim(&config_dir().join("autosave"), p).is_some());
+        // it can be the one that is open, then the claim on it is ours already
+        let open = self.path.clone().zip(self.files.claimed.take());
+        let claim = |p: &PathBuf| claim(&config_dir().join("autosave"), p);
+        let own = l.work.path.clone().filter(|_| l.told.is_empty());
+        let claimed = own.as_ref().and_then(|p| open.filter(|o| o.0 == *p).map(|o| o.1).or_else(|| claim(p)));
+        let path = own.filter(|_| claimed.is_some());
         self.replace_project((*l.work.project).clone(), path.clone());
         self.say_lost(l.told);
         self.look_for_missing();
-        self.files.claimed = path.as_ref().and_then(|p| claim(&config_dir().join("autosave"), p));
+        (self.files.claimed, self.files.hurt) = (claimed, false);
         self.saved = Arc::new(path.and_then(|p| Project::load(&p).ok()).unwrap_or_default());
         // the old draft may only go once the new one is written
         self.hand_over();
@@ -636,6 +674,9 @@ pub fn clock(secs: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// of a draft that lies beside a project
+const AFTER_A_BUG: &str = "After a bug, the project itself is as it was before";
+
 fn drafts(ed: &mut Editor, ctx: &egui::Context) {
     let (mut open, mut delete, mut later) = (None, None, false);
     let r = modal(ctx, "drafts", 460.0, |ui| {
@@ -656,6 +697,9 @@ fn drafts(ed: &mut Editor, ctx: &egui::Context) {
                         match &l.trouble {
                             None => _ = ui.weak(tf!("{} long, {}", clock(l.work.project.main_secs()), ago(l.age))),
                             Some(e) => _ = ui.label(RichText::new(tf!("Can not be opened: {e}")).color(theme::BAD)),
+                        }
+                        if l.work.apart && l.trouble.is_none() {
+                            ui.weak(t!(AFTER_A_BUG));
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

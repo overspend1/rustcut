@@ -316,6 +316,7 @@ fn drafts(ed: &mut Editor, ui: &mut Ui) {
         image(ui.painter(), pic, ed.files.start.about.get(&What::Draft(l.number)));
         let name = l.work.path.as_ref().and_then(|p| p.file_stem()).map_or(t!("Project without a name").into(), |s| s.to_string_lossy());
         match &l.trouble {
+            None if l.work.apart => words(ui, rect, &name, t!(super::AFTER_A_BUG), theme::DIM),
             None => {
                 let about = tf!("{}, {}. Not saved when rustcut closed", clock(l.work.project.main_secs()), ago(l.age));
                 words(ui, rect, &name, &about, theme::DIM)

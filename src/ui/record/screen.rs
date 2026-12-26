@@ -7,6 +7,7 @@ use crate::capture::{
 use crate::ui::export::size_name;
 use crate::ui::keys;
 use eframe::egui::{ColorImage, Context, TextureHandle, ViewportBuilder, ViewportCommand, ViewportId};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Default)]
 pub struct State {
@@ -35,6 +36,8 @@ struct Running {
     was: Arc<Project>,
     /// this window was put away for it
     away: bool,
+    /// Windows shows the small window with the time in the video
+    badge_seen: Arc<AtomicBool>,
 }
 
 const BADGE: [f32; 2] = [216.0, 44.0];
@@ -98,7 +101,7 @@ impl Editor {
         if c.away {
             self.ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
         }
-        self.record.screen.session = Some(Running { session, at, was, away: c.away });
+        self.record.screen.session = Some(Running { session, at, was, away: c.away, badge_seen: Default::default() });
     }
 
     /// The files are closed, now they get their place.
@@ -116,6 +119,9 @@ impl Editor {
         };
         for e in &t.trouble {
             self.complain(e.clone());
+        }
+        if run.badge_seen.load(Relaxed) {
+            self.say("Windows did not leave the small window with the time out of the picture, so it is in the video");
         }
         if self.opened() != opened {
             return self.say(tf!("The recording is in {}", self.recordings().display()));
@@ -571,10 +577,10 @@ pub fn badge(ed: &Editor, ctx: &Context) {
         let end = vec2(s.at[0] as f32 + s.size[0] as f32, s.at[1] as f32 + s.size[1] as f32) / ctx.pixels_per_point();
         look = look.with_position((end - size - vec2(24.0, 64.0)).to_pos2());
     }
-    let (session, away) = (run.session.clone(), run.away);
+    let (session, away, seen) = (run.session.clone(), run.away, run.badge_seen.clone());
     ctx.show_viewport_deferred(ViewportId::from_hash_of("recording"), look, move |ui, _| {
         let ctx = ui.ctx().clone();
-        hide_from_recordings();
+        seen.store(!hide_from_recordings(), Relaxed);
         let s = session.state();
         let all = ui.max_rect();
         let paint = ui.painter().clone();
@@ -613,17 +619,32 @@ pub fn badge(ed: &Editor, ctx: &Context) {
 // stays English
 const TITLE: &str = "rustcut is recording";
 
-/// Windows can leave one window out of all recordings, from Windows 10 2004 on
-fn hide_from_recordings() {
+/// Windows can leave one window out of all recordings, from Windows 10 2004 on. False when it does not.
+fn hide_from_recordings() -> bool {
     #[cfg(windows)]
     {
         #[link(name = "user32")]
         unsafe extern "system" {
-            fn FindWindowW(class: *const u16, name: *const u16) -> isize;
+            fn FindWindowExW(parent: isize, after: isize, class: *const u16, name: *const u16) -> isize;
+            fn GetWindowThreadProcessId(window: isize, process: *mut u32) -> u32;
             fn SetWindowDisplayAffinity(window: isize, how: u32) -> i32;
         }
         let name: Vec<u16> = TITLE.encode_utf16().chain([0]).collect();
         const OUT: u32 = 0x11;
-        unsafe { SetWindowDisplayAffinity(FindWindowW(std::ptr::null(), name.as_ptr()), OUT) };
+        // another rustcut that records has a window of the same name
+        let next = |after: &isize| {
+            // SAFETY: the name ends with a zero and lives longer than the call
+            Some(unsafe { FindWindowExW(0, *after, std::ptr::null(), name.as_ptr()) }).filter(|w| *w != 0)
+        };
+        let ours = |window: &isize| {
+            let mut process = 0;
+            // SAFETY: a window that is gone by now is an error and leaves the number as it is
+            unsafe { GetWindowThreadProcessId(*window, &mut process) };
+            process == std::process::id()
+        };
+        // SAFETY: takes numbers only
+        std::iter::successors(next(&0), next).find(ours).is_some_and(|w| unsafe { SetWindowDisplayAffinity(w, OUT) } != 0)
     }
+    #[cfg(not(windows))]
+    true
 }

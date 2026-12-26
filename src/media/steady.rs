@@ -57,7 +57,7 @@ pub fn camera_way(m: &Media, wait: bool) -> Option<Arc<Way>> {
                     std::thread::spawn(move || {
                         let find = || {
                             load(&m).or_else(|| {
-                                let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+                                let _turn = TURN.lock().unwrap();
                                 look(&m, |x| _ = ALL.lock().unwrap().insert(m.path.clone(), Stage::Looking(x)))
                             })
                         };

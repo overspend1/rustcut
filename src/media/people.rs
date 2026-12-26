@@ -79,7 +79,7 @@ static SHOP: Mutex<Shop> = Mutex::new(Shop { films: None, waiting: vec![], wishe
 static NEWS: Condvar = Condvar::new();
 
 fn shop() -> MutexGuard<'static, Shop> {
-    SHOP.lock().unwrap_or_else(|e| e.into_inner())
+    SHOP.lock().unwrap()
 }
 
 pub enum Seen {

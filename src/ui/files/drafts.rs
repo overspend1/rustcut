@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime};
 pub struct Work {
     pub path: Option<PathBuf>,
     pub project: Arc<Project>,
+    /// made after a bug of rustcut, so it does not go into the file by itself
+    #[serde(default)]
+    pub apart: bool,
 }
 
 /// One draft in the autosave folder. The lock next to it is held as long as its window lives, the system
@@ -94,7 +97,7 @@ pub fn lost(dir: &Path) -> Vec<Lost> {
         let slot = Slot { file, _lock };
         let (work, told, trouble) = match read(&slot.file) {
             Ok((w, told)) => (w, told, None),
-            Err((path, why)) => (Work { path, project: Default::default() }, vec![], Some(why)),
+            Err((path, why)) => (Work { path, project: Default::default(), apart: false }, vec![], Some(why)),
         };
         let age = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok());
         out.push(Lost { slot, work, age: age.unwrap_or_default(), number: 0, trouble, told });
