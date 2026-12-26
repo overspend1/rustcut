@@ -93,7 +93,7 @@ pub fn decode(path: &Path, how: Heard, channels: u8, repairs: &[Repair]) -> Resu
     }
     cached((path, &[of]), how, channels, |part, count| {
         // the clock of the file, not of this sound, which may start later than the picture
-        let mut af = format!("asetpts=PTS-({:.6})/TB,aresample=48000:async=1:first_pts=0", inside(path).start);
+        let mut af = format!("asetpts=PTS-({:.6})/TB,aresample=48000:async=1:first_pts=0", inside(path).video);
         if channels == 1 {
             // ffmpeg would make it 3 dB quieter on its way to two speakers
             af += ",pan=stereo|c0=c0|c1=c0";
@@ -167,8 +167,8 @@ fn cached(of: (&Path, &[Stamp]), how: Heard, channels: u8, make: impl FnOnce(&Pa
     let mut h = std::hash::DefaultHasher::new();
     // the first number changes when sounds are decoded in another way
     match of.1 {
-        [(len, when)] => (2, of.0, len, when, how, channels).hash(&mut h),
-        all => (2, of.0, all, how, channels).hash(&mut h),
+        [(len, when)] => (3, of.0, len, when, how, channels).hash(&mut h),
+        all => (3, of.0, all, how, channels).hash(&mut h),
     }
     let file = cache_dir().join(format!("{:016x}.pcm", h.finish()));
     let count = channels.max(2) as usize;
