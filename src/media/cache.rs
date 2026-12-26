@@ -1,4 +1,5 @@
 use crate::lock::Mutex;
+use crate::model::away;
 use std::fs;
 use std::io::{ErrorKind, Result, Write};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,15 @@ const FOLDER: &str = "rustcut-cache";
 const OWNER: &[u8] = b"rustcut cache\n";
 
 pub fn start_cache(parent: &Path) {
-    CUSTOM.get_or_init(|| prepare_cache(parent, false).ok());
+    CUSTOM.get_or_init(|| probe(parent, away::PATIENCE, |p| prepare_cache(p, false)));
+}
+
+// Only the caller chooses the cache. An answer from a sleeping disk can come too late.
+fn probe(parent: &Path, wait: Duration, ask: fn(&Path) -> Result<PathBuf>) -> Option<PathBuf> {
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    away::each(vec![parent.to_owned()], wait, ask).remove(parent)?.ok()
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -29,10 +38,6 @@ pub fn cache_at(parent: &Path) -> PathBuf {
 
 fn plain(path: &Path) -> Result<fs::Metadata> {
     let m = path.symlink_metadata()?;
-    #[cfg(windows)]
-    if std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x400 != 0 {
-        return Err(ErrorKind::InvalidInput.into()); // includes directory junctions
-    }
     if m.is_symlink() { Err(ErrorKind::InvalidInput.into()) } else { Ok(m) }
 }
 
@@ -67,7 +72,7 @@ pub fn cache_subdir(dir: &Path) -> Result<&Path> {
 
 /// Only claim a new folder when the user chooses it, never on a missing drive at startup.
 pub fn prepare_cache(parent: &Path, create: bool) -> Result<PathBuf> {
-    if !parent.is_absolute() || parent.to_str().is_none() || !plain(parent)?.is_dir() {
+    if !parent.is_absolute() || parent.to_str().is_none() || !parent.metadata()?.is_dir() {
         return Err(ErrorKind::InvalidInput.into());
     }
     let dir = cache_at(parent);
@@ -259,12 +264,48 @@ fn custom_cache_stays_inside_its_own_folder() {
 }
 
 #[test]
+fn a_late_cache_answer_leaves_the_default_in_use() {
+    use std::sync::mpsc::{Sender, channel};
+    static DONE: OnceLock<Sender<PathBuf>> = OnceLock::new();
+    let (tx, rx) = channel();
+    DONE.set(tx).unwrap();
+    let d = crate::media::tests::dir("late-cache");
+    let dir = prepare_cache(&d, true).unwrap();
+    let slow = |p: &Path| {
+        std::thread::sleep(Duration::from_millis(100));
+        let answer = prepare_cache(p, false)?;
+        DONE.get().unwrap().send(answer.clone()).unwrap();
+        Ok(answer)
+    };
+    let session = OnceLock::new();
+    assert_eq!(session.get_or_init(|| probe(&d, Duration::from_millis(10), slow)), &None);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), dir);
+    assert_eq!(session.get_or_init(|| Some(dir)), &None);
+    crate::media::tests::clear(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_chosen_folder_can_be_a_link() {
+    let d = crate::media::tests::dir("linked-parent");
+    let disk = d.join("disk");
+    let link = d.join("Videos");
+    fs::create_dir(&disk).unwrap();
+    std::os::unix::fs::symlink(&disk, &link).unwrap();
+    assert_eq!(prepare_cache(&link, true).unwrap(), cache_at(&link));
+    assert!(cache_at(&disk).join(".rustcut").is_file());
+    assert_eq!(probe(&link, away::PATIENCE, |p| prepare_cache(p, false)), Some(cache_at(&link)));
+    crate::media::tests::clear(&d);
+}
+
+#[test]
 fn another_folder_is_not_a_cache() {
     let d = crate::media::tests::dir("unowned");
     let dir = cache_at(&d);
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("my.pcm"), b"keep").unwrap();
-    assert!(prepare_cache(&d, true).is_err() && prepare_cache(&d, false).is_err());
+    assert_eq!(prepare_cache(&d, true).unwrap_err().kind(), ErrorKind::AlreadyExists);
+    assert!(prepare_cache(&d, false).is_err());
     assert!(!dir.join(".rustcut").exists());
     clean(&dir, 0);
     assert_eq!(fs::read(dir.join("my.pcm")).unwrap(), b"keep");
@@ -277,7 +318,7 @@ fn another_folder_is_not_a_cache() {
         std::os::unix::fs::symlink(&dir, cache_at(&parent)).unwrap();
         assert!(prepare_cache(&parent, true).is_err());
         std::os::unix::fs::symlink(&parent, dir.join("projects")).unwrap();
-        assert!(prepare_cache(&d, false).is_err());
+        assert_eq!(prepare_cache(&d, false).unwrap_err().kind(), ErrorKind::InvalidInput);
         assert!(cache_subdir(&dir.join("projects")).is_err());
         std::os::unix::fs::symlink(dir.join("my.pcm"), d.join("link.proxy")).unwrap();
         clean(&d, 0);

@@ -8,6 +8,7 @@ use crate::ui::{Action, Editor, Settings, export, fetching, keys, theme, updatin
 use crate::update::{self, Channel, State};
 use eframe::egui::{self, Align, DragValue, Key, Layout, Modifiers, RichText, TextEdit, Ui, vec2};
 use std::cell::RefCell;
+use std::io::ErrorKind;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -114,7 +115,11 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     if let Some(folder) = v.folder.get_mut().poll() {
         match prepare_cache(&folder, true) {
             Ok(_) => ed.settings.cache_folder = folder,
-            Err(e) => ed.complain(tf!("This folder can not be used: {e}", e = crate::model::plain(&e))),
+            Err(e) => ed.complain(match e.kind() {
+                ErrorKind::AlreadyExists => t!("The existing rustcut-cache folder does not belong to rustcut.").into(),
+                ErrorKind::InvalidInput => t!("Choose a valid folder with no links or unexpected folders inside rustcut-cache.").into(),
+                _ => tf!("This folder can not be used: {e}", e = crate::model::plain(&e)),
+            }),
         }
     }
     if open {

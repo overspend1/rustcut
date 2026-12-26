@@ -11548,6 +11548,12 @@ msgstr "Кэш"
 msgid "Cache folder"
 msgstr "Папка кэша"
 
+msgid "The existing rustcut-cache folder does not belong to rustcut."
+msgstr "Папка rustcut-cache уже существует и не принадлежит rustcut."
+
+msgid "Choose a valid folder with no links or unexpected folders inside rustcut-cache."
+msgstr "Выберите подходящую папку без ссылок и посторонних папок внутри rustcut-cache."
+
 msgid "After restart: {}"
 msgstr "После перезапуска: {}"
 
