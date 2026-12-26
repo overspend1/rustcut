@@ -292,6 +292,24 @@ impl EffectNow {
     fn lengths(&self, of: &[(&str, f32)]) -> f32 {
         of.iter().map(|(key, k)| self.get(key).abs() * k).sum()
     }
+    /// How far from a pixel it looks at most, in canvas heights: what is further away can be missing. None when it may need the
+    /// whole picture, as everything that bends it does.
+    pub fn reach(&self) -> Option<f32> {
+        let far = match self.kind.key {
+            "hide" => self.get("strength"),
+            "tilt_shift" | "sharpen" => self.get("radius"),
+            "halftone" => self.get("size") * 1.5,
+            "edges" => self.get("width"),
+            "denoise" | "cartoon" => 0.03,
+            "chroma_key" => 0.08 + self.get("shrink").abs() + self.get("soft"),
+            "blur" | "lens_blur" | "glow" | "bloom" | "pixelate" | "rgb_split" | "shadow" | "outline" | "long_shadow" => self.room(false),
+            "luma_key" | "deflicker" | "vignette" | "grain" | "posterise" | "rounded" | "flare" | "leaks" => 0.0,
+            "snow" | "rain" | "sparks" | "smoke" | "confetti" | "dust" => 0.0,
+            _ if self.kind.group == COLOUR => 0.0,
+            _ => return None,
+        };
+        Some(far)
+    }
     /// how far it draws over the edge, in canvas heights. `solid`: the picture is a full rectangle.
     pub fn room(&self, solid: bool) -> f32 {
         match self.kind.room {

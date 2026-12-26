@@ -6554,9 +6554,6 @@ msgstr "Звук FLAC"
 msgid "Picture of this frame"
 msgstr "Картинка этого кадра"
 
-msgid ", {bits} bit"
-msgstr ", {bits} бит"
-
 msgid ", {} long"
 msgstr ", длина {}"
 
@@ -6580,6 +6577,9 @@ msgstr "Выделенный отрезок пуст."
 
 msgid ", marked range only"
 msgstr ", только выделенный отрезок"
+
+msgid ", {bits} bit"
+msgstr ", {bits} бит"
 
 msgid "{what}, about {}"
 msgstr "{what}, около {}"
@@ -7575,6 +7575,9 @@ msgstr "Добавьте здесь или перетащите на клип"
 
 msgid "No effects yet"
 msgstr "Эффектов пока нет"
+
+msgid "The picture is so large here that its effects make it a little softer."
+msgstr "При таком увеличении эффекты делают картинку немного мягче."
 
 msgid "Switch off"
 msgstr "Выключить"
@@ -10291,9 +10294,6 @@ msgstr "Отправлять бас ниже 120 Гц и в сабвуфер"
 
 # ---------- ui/multicam.rs ----------
 
-msgid "Put the playhead on a multicam clip first"
-msgstr "Сначала поставьте плейхед на мультикам"
-
 msgid "There is only 1 camera here"
 msgstr "Здесь только одна камера"
 
@@ -10386,6 +10386,9 @@ msgstr "Нет"
 
 msgid "Several"
 msgstr "Несколько"
+
+msgid "Put the playhead on a multicam clip first"
+msgstr "Сначала поставьте плейхед на мультикам"
 
 msgid "Whoever is speaking"
 msgstr "Камера на говорящего"

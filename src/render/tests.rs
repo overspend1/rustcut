@@ -887,6 +887,73 @@ fn a_title_stays_as_sharp_with_an_effect() {
     }
 }
 
+/// A clip four times as large as the canvas has to look like the same clip on a canvas four times as large.
+#[test]
+fn a_clip_zoomed_in_far_stays_sharp() {
+    const W: usize = 960;
+    const H: usize = 540;
+    let d = dir("zoomed");
+    let gpu = Gpu::headless().unwrap();
+    let mut r = Renderer::new(gpu.clone());
+    // a fine pattern, but not so fine that a picture of half the size depends on where it begins
+    let (f, raw) = (d.join("photo.png"), d.join("photo.raw"));
+    let noise = |x: usize, y: usize| (((x / 4 * 7919 + y / 4 * 104729) as u32).wrapping_mul(2654435761) >> 25) as u8;
+    let pixel = |i: usize| [i % (4 * W) / 30, i / (4 * W) / 17, 64].map(|c| c as u8 + noise(i % (4 * W), i / (4 * W)));
+    std::fs::write(&raw, (0..16 * W * H).flat_map(pixel).collect::<Vec<u8>>()).unwrap();
+    let size = format!("{}x{}", 4 * W, 4 * H);
+    make(&["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &size, "-i", raw.to_str().unwrap(), "-frames:v", "1"], &f);
+    let mut p = Project { w: W as u32, h: H as u32, ..Default::default() };
+    let id = put(&mut p, 0, &f, 0, 30, 0);
+    let mut shot = |p: &Project, k: usize| {
+        assert!(r.draw(p, 9, ((W * k) as u32, (H * k) as u32), true));
+        r.grab(false).read(&gpu).unwrap()
+    };
+    let only = std::env::var("ONLY").unwrap_or_default();
+    let mut wrong = vec![];
+    let near = |k: &&'static EffectKind| if only.is_empty() { EffectNow::plain(k).reach().is_some() } else { k.key.contains(&only) };
+    for (i, kind) in EffectKind::all().filter(near).enumerate() {
+        let c = p.clip_mut(id).unwrap();
+        // the light of a glow depends a little on where its pictures of half the size begin, and room around a mask moves that
+        c.masks = if i % 2 == 1 && kind.key != "glow" { vec![Mask::new(1, Form::Star, [16.0 / 9.0, 1.0])] } else { vec![] };
+        c.effects.clear();
+        c.add_effect(kind);
+        grade_tests::touch(&mut c.effects[0]);
+        // one that looks very far needs more of the picture than there is room for
+        if let Some(v) = kind.values.iter().find(|v| ["radius", "length"].contains(&v.key) && v.default[0] > 0.08) {
+            c.effects[0].values.insert(v.key.into(), vec![Anim { v: 0.08, ..Default::default() }]);
+        }
+        c.params.clear();
+        let large = shot(&p, 4);
+        let c = p.clip_mut(id).unwrap();
+        c.anim(Param::Scale).v = 4.0;
+        // 300 and 100 pixels off the middle of the large one
+        (c.anim(Param::X).v, c.anim(Param::Y).v) = (300.0 / W as f32, 100.0 / H as f32);
+        let small = shot(&p, 1);
+        let part = (0..H).flat_map(|y| {
+            let from = ((y + H * 3 / 2 - 100) * 4 * W + W * 3 / 2 - 300) * 4;
+            &large[from..from + W * 4]
+        });
+        let off = part.zip(&small).map(|(a, b)| a.abs_diff(*b) as f32).sum::<f32>() / small.len() as f32;
+        let fine = small.windows(5).map(|w| w[0].abs_diff(w[4]) as f32).sum::<f32>() / small.len() as f32;
+        println!("{}: {off:.2} off, {fine:.2} fine", kind.key);
+        if off > 1.0 {
+            wrong.push(kind.key);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    // the ones that need all of the picture are softer, and that is said
+    for (key, scale, soft) in [("colour", 4.0, false), ("mirror", 4.0, true), ("mirror", 1.5, false)] {
+        let c = p.clip_mut(id).unwrap();
+        c.effects.clear();
+        c.add_effect(EffectKind::find(key).unwrap());
+        grade_tests::touch(&mut c.effects[0]);
+        c.anim(Param::Scale).v = scale;
+        assert!(r.draw(&p, 9, (W as u32, H as u32), true));
+        assert_eq!(!r.softened.is_empty(), soft, "{key} at {scale}");
+    }
+    clear(&d);
+}
+
 /// Draws every look on every file: `SHEET="a.mp4 b.jpg" cargo test sheet_of_looks -- --ignored`, then shots/look-<file>-*.png.
 /// `ONLY=noir` draws one of them.
 #[test]

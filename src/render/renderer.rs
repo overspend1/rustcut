@@ -169,6 +169,8 @@ struct Look {
     solid: bool,
     /// it becomes a thick thing, whose edges have to be in the picture
     body: bool,
+    /// `on_canvas`, None when all of it is needed
+    seen: Option<[f32; 4]>,
     time: f32,
     frame: i32,
 }
@@ -188,7 +190,9 @@ impl Stack {
             full &= !matches!(e.kind.room, Room::Open(_));
             room += e.room(full);
         }
-        let sheet = sheet(u, scale, natural, (room, full), limit, split)?;
+        // each one looks at what the one before has made
+        let seen = look.seen.zip(effects.iter().map(|e| e.reach()).sum());
+        let sheet = sheet(u, scale, natural, Fits { room, solid: full, seen, limit }, split)?;
         let scene = Scene {
             rect: sheet.rect,
             all: sheet.all,
@@ -349,6 +353,8 @@ pub struct Renderer {
     insides: Insides,
     /// what was drawn in this frame, on the canvas and in all timelines inside
     seen: HashSet<u64>,
+    /// clips whose effects had to work on a smaller picture than one sees
+    pub softened: HashSet<u64>,
     /// how many pixels timelines inside may still take in this frame, and how many may still get their decoders ready
     room: (i64, i32),
     /// what was drawn last has no hole
@@ -472,6 +478,7 @@ impl Renderer {
             keys: HashMap::new(),
             insides: Insides::default(),
             seen: HashSet::new(),
+            softened: HashSet::new(),
             room: (0, 0),
             full: false,
             luma,
@@ -606,6 +613,7 @@ impl Renderer {
     pub fn draw(&mut self, p: &Project, frame: i64, size: (u32, u32), wait: bool) -> bool {
         (self.now, self.inside, self.room) = (frame, 0, (ROOM, 256));
         self.seen.clear();
+        self.softened.clear();
         self.looking = false;
         self.films = self.footage.unwrap_or(size);
         self.chain.quick = self.quick;
@@ -969,8 +977,9 @@ impl Renderer {
 
                 let body = now.body_at(t);
                 let run = t as i64 + c.done;
-                let look = Look {
+                let mut look = Look {
                     clip: key,
+                    seen: None,
                     seed: if c.seed == 0 { c.id } else { c.seed },
                     solid: !pic.rgba && c.masks_at(t).is_empty(),
                     body: body.is_some(),
@@ -993,8 +1002,15 @@ impl Renderer {
                     continue;
                 }
                 if let Some(e) = behind.into_iter().next().filter(|_| matches!(c.kind, Kind::Media(_))) {
-                    let look =
-                        Look { clip: key, seed: c.id, solid: !pic.rgba, body: false, time: p.fps.secs(run) as f32, frame: run as i32 };
+                    let look = Look {
+                        clip: key,
+                        seed: c.id,
+                        solid: !pic.rgba,
+                        body: false,
+                        seen: None,
+                        time: p.fps.secs(run) as f32,
+                        frame: run as i32,
+                    };
                     let mut u = whole(t);
                     u.more[0] *= e.mix;
                     let shown = u.crop;
@@ -1064,6 +1080,9 @@ impl Renderer {
                 // a floor of one colour that ends softly has nothing in it that needs many pixels, and it can be very large
                 let soft = !masks.is_empty() && masks.iter().all(|m| m.feather >= 0.1);
                 let plenty = soft && effects.is_empty() && body.is_none() && c.material().is_some_and(|m| m.kind == "mat_solid");
+                if body.is_none() && c.space.is_none() && !posted && older.is_empty() && letters.is_none() {
+                    look.seen = on_canvas(&samples(shutter, t, end, |t| vec![whole(t)]).concat());
+                }
                 let Some(mut stack) = Stack::new(
                     &whole(t),
                     look,
@@ -1083,6 +1102,12 @@ impl Renderer {
                 ) else {
                     continue;
                 };
+                let wide = whole(t).ax[0].hypot(whole(t).ax[1]) * p.w as f32 / canvas_px.0;
+                // nothing is lost that the file does not have
+                let has = p.media_of(c).filter(|m| !m.is_line()).map_or(1.0, |m| (m.w as f32 / wide.max(1.0)).min(1.0));
+                if stack.sheet.kept < 0.8 * has {
+                    self.softened.insert(key);
+                }
                 stack.time = older;
                 if let Some(body) = body {
                     // Both have the same places. Who has no such effect is his own shape
@@ -1421,7 +1446,7 @@ impl Renderer {
         u.shift(k, [size.0 * (1.0 - k) / 2.0, size.1 * (1.0 - k) / 2.0]);
 
         self.upload(CARD, pic.clone());
-        let look = || Look { clip: CARD, seed: 1, solid: true, body: false, time, frame: (time * 30.0) as i32 };
+        let look = || Look { clip: CARD, seed: 1, solid: true, body: false, seen: None, time, frame: (time * 30.0) as i32 };
         let layer = |u, from| Layer { clip: CARD, u, blend: Blend::Normal, from, space: None };
         let mut layers = vec![layer(ground, From::Clip), layer(u, From::Clip)];
         let mut stacks = vec![];

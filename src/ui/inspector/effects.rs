@@ -40,6 +40,11 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
         empty(ui, area, icons::SPARKLE, "No effects yet", how);
         return;
     }
+    if ed.renderer.softened.contains(&first.id) {
+        ui.add_space(4.0);
+        let text = t!("The picture is so large here that its effects make it a little softer.");
+        ui.add(egui::Label::new(RichText::new(text).color(theme::KEY)).wrap());
+    }
     let mut heads = vec![];
     let mut held = None;
     for (i, e) in first.effects.iter().enumerate() {
