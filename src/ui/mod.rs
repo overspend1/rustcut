@@ -24,6 +24,7 @@ mod loudness;
 mod mac;
 mod mark;
 mod mixer;
+mod multicam;
 mod music;
 mod preview;
 mod prompter;

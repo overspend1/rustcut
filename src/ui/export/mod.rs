@@ -320,7 +320,8 @@ fn choose(ed: &mut Editor, st: &mut State, ui: &mut Ui) {
             let what = what(&p, &set);
             let long = if c.format == Format::Png { String::new() } else { tf!(", {} long", clock(secs)) };
             let part = if c.marked && set.range.is_some() { t!(", marked range only") } else { "" };
-            let what = format!("{what}{long}{part}");
+            let deep = set.sound_bits().map_or(String::new(), |bits| tf!(", {bits} bit"));
+            let what = format!("{what}{deep}{long}{part}");
             ui.label(tf!("{what}, about {}", size_name(estimate(&set, frames) * files(&p, &set) as u64)));
             let note = if let Some(t) = trouble {
                 RichText::new(t).color(theme::BAD)

@@ -50,7 +50,8 @@ pub struct Project {
 
 /// the newest version a file can have
 pub const VERSION: u32 = TEMPLATE;
-/// It was made from a template. An older rustcut would forget which clips wait for a picture.
+/// It was made from a template or has several cameras in one clip. An older rustcut would forget which clips wait for a picture and
+/// which camera is seen.
 pub const TEMPLATE: u32 = 9;
 /// The background behind people is removed, or it has a sound effect that an older rustcut does not know.
 pub const CLEANED: u32 = 8;

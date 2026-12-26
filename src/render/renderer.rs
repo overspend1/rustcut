@@ -634,7 +634,7 @@ impl Renderer {
     #[allow(clippy::too_many_arguments)]
     fn nested(&mut self, p: &Project, c: &Clip, (key, to): (u64, u64), k: i64, canvas_px: (f32, f32), wait: bool) -> Option<bool> {
         let m = p.media_of(c)?;
-        let (n, q) = (p.frame_inside(c, m, k)?, self.insides.of(p, m)?);
+        let (n, q) = (p.frame_inside(c, m, k)?, self.insides.of(p, c, m)?);
         let size = self.size_inside(p, c, m, canvas_px);
         self.room.0 -= size.0 as i64 * size.1 as i64;
         if self.room.0 < 0 {
@@ -697,7 +697,7 @@ impl Renderer {
             return self.pool.prepare(key, &l.spec, l.k);
         }
         self.room.1 -= 1;
-        let (Some(n), Some(q), true) = (p.frame_inside(c, m, k), self.insides.of(p, m), self.room.1 >= 0) else { return };
+        let (Some(n), Some(q), true) = (p.frame_inside(c, m, k), self.insides.of(p, c, m), self.room.1 >= 0) else { return };
         let size = self.size_inside(p, c, m, (size.0 as f32, size.1 as f32));
         let was = self.enter(key, c.rate(k as f64, p.fps), wait);
         for t in q.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hide) {
@@ -721,7 +721,7 @@ impl Renderer {
             out.insert(key);
             let Some(m) = p.media_of(c).filter(|m| m.is_line()) else { continue };
             self.room.1 -= 1;
-            let (Some(q), true) = (self.insides.of(p, m), self.room.1 >= 0) else { continue };
+            let (Some(q), true) = (self.insides.of(p, c, m), self.room.1 >= 0) else { continue };
             // with keyframes for the time it can be anywhere
             let ends = if c.remapped() { c.part(p.fps).into() } else { [from, to].map(|t| c.moment((t - c.start) as f64, p.fps)) };
             let [a, b] = ends.map(|s| (s * q.fps.f64()) as i64);

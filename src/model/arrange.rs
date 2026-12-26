@@ -223,6 +223,14 @@ impl Project {
         }
     }
 
+    /// Where a file goes that is let go over track `row` of its kind at frame `at`: with the magnet on, the first picture is on the
+    /// main track and the first file of all at the start, wherever over the empty timeline the mouse is.
+    pub fn landing(&self, kind: TrackKind, row: usize, at: i64) -> (usize, i64) {
+        let filled = |t: &Track| t.kind == TrackKind::Video && !t.captions && !t.clips.is_empty();
+        let row = if self.magnetic && kind == TrackKind::Video && !self.tracks.iter().any(filled) { 0 } else { row };
+        (row, if self.magnetic && self.only_captions() { 0 } else { at })
+    }
+
     /// Put a new clip on the `row`-th track of its kind, 0 is the main one, as letting go of the mouse there does.
     /// Returns where it begins, None when there was no room and it went to another track.
     pub fn drop_in(&mut self, kind: TrackKind, mut c: Clip, row: usize, at: i64, how: Landing) -> Option<i64> {

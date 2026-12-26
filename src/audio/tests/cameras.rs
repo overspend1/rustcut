@@ -103,6 +103,24 @@ impl Place {
     }
 }
 
+#[test]
+fn the_close_microphone_is_the_best() {
+    let talk: Vec<f32> = recorded(0.0, 40.0, 0.0, 1.0, 0.001, 1).iter().map(|v| v[0]).collect();
+    let near = Place { from: 0.0, secs: 40.0, ppm: 0.0, gain: 1.0, band: (60.0, 14000.0), room: 0.2, noise: 40.0 };
+    let all = [
+        ("close", near),
+        ("quieter, but as close", Place { gain: 0.3, ..near }),
+        ("in the room", Place { room: 1.5, noise: 15.0, ..near }),
+        ("far away", Place { room: 4.0, noise: 3.0, band: (200.0, 5000.0), ..near }),
+        ("too loud", Place { gain: 12.0, ..near }),
+    ];
+    let good = all.map(|(name, p)| (name, clearness(&p.record(&talk, 5))));
+    println!("{good:?}");
+    assert!((good[0].1 - good[1].1).abs() < 0.05 && good[1].1 > good[2].1 + 0.05 && good[2].1 > good[3].1 + 0.05);
+    assert!(good[4].1 < good[0].1 * 0.7);
+    assert_eq!(clearness(&vec![[0.0; 2]; 480_000]), 0.0);
+}
+
 /// An hour of real words: SPEECH=talk.wav cargo test cameras_in_a_room -- --ignored --nocapture
 #[test]
 #[ignore]
@@ -165,4 +183,47 @@ fn cameras_in_a_room() {
         wrong += places(&[&x, &y])[1].is_ok() as usize;
     }
     println!("strangers: {wrong} of 12 were put somewhere");
+}
+
+/// Three cameras that hear a talk: who speaks, from and to in seconds. The third hears all of them alike.
+fn talk_show(turns: &[(usize, f64, f64)], secs: usize) -> Voices {
+    let n = secs * TURNS as usize;
+    let level = |cam: usize, i: usize| {
+        let t = i as f64 / TURNS;
+        let who = turns.iter().find(|s| (s.1..s.2).contains(&t)).map(|s| s.0);
+        let syllable = 4.0 * random((i * 7) as f64) + random((i * 31 + cam) as f64);
+        Some(match who {
+            None => -65.0 + syllable,
+            Some(w) if cam == 2 || w == cam => -20.0 - 9.0 * (cam == 2) as u8 as f32 + syllable,
+            Some(_) => -31.0 + syllable,
+        })
+    };
+    Voices::new((0..3).map(|c| (0..n).map(|i| level(c, i)).collect()).collect(), vec![vec![true; n]; 3])
+}
+
+#[test]
+fn the_camera_follows_whoever_speaks() {
+    let turns = [(0, 1.0, 9.0), (1, 9.5, 20.0), (0, 20.5, 21.3), (1, 21.5, 30.0), (0, 30.5, 40.0)];
+    let v = talk_show(&turns, 40);
+    let parts = v.parts().unwrap();
+    assert_eq!(parts, [Shows::Person, Shows::Person, Shows::Everyone]);
+    let shots = v.choose(&parts, 2.5);
+    println!("{shots:?}");
+    assert_eq!(shots.iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 0], "a short yes in between is no shot");
+    assert!((9.0..=9.5).contains(&shots[1].0) && (30.0..=30.5).contains(&shots[2].0), "in the pauses");
+    for shortest in [1.0, 4.0, 12.0] {
+        let shots = v.choose(&parts, shortest);
+        let ends = shots.iter().skip(1).map(|s| s.0).chain([40.0]);
+        assert!(shots.iter().zip(ends).all(|(s, end)| end - s.0 >= shortest - 1e-6), "{shortest}: {shots:?}");
+    }
+    assert_eq!(v.choose(&[Shows::Nobody, Shows::Person, Shows::Nobody], 2.0), [(0.0, 1)]);
+}
+
+#[test]
+fn microphones_that_hear_the_same_tell_nothing() {
+    let n = 400;
+    let same: Vec<Option<f32>> = (0..n).map(|i| Some(if i / 40 % 2 == 0 { -20.0 } else { -60.0 } + random(i as f64))).collect();
+    assert_eq!(Voices::new(vec![same.clone(), same], vec![vec![true; n]; 2]).parts(), None);
+    assert_eq!(Voices::new(vec![vec![None; n]; 2], vec![vec![true; n]; 2]).parts(), None);
+    assert!(Voices::new(vec![vec![]; 2], vec![vec![]; 2]).choose(&[Shows::Person; 2], 2.0).is_empty());
 }

@@ -14,12 +14,12 @@ Version 1.0 is the full editor: every list from 0.1 to 0.9, plus the production 
 | 0.4 | Text, speech to text, captions, editing by transcript | 6 | 10 | 28 |
 | 0.5 | Mix, clean up and record sound | 21 | 4 | 25 |
 | 0.6 | Full colour grading and HDR | 4 | 7 | 17 |
-| 0.7 | Huge projects, multicam, professional formats | 3 | 9 | 40 |
+| 0.7 | Huge projects, multicam, professional formats | 4 | 12 | 40 |
 | 0.8 | Background removal, tracking and other smart tools | 2 | 4 | 18 |
 | 0.9 | Settings, languages, keybinds, themes, plugins, templates | 7 | 13 | 44 |
 | 1.0 | **Ready for production:** safe, tested, fast, packaged | 5 | 11 | 27 |
 
-**Until production:** 141 of 311 done, 75 started.
+**Until production:** 142 of 311 done, 78 started.
 
 Each release works on its own. From 0.1 on you can cut and export real videos, and every release after that adds one area.
 
@@ -289,10 +289,10 @@ A box is ticked when all of it is built and was tested or seen working. When onl
 - [ ] Rendering spread over other PCs on your network
 
 **Multicam**
-- [ ] Sync any number of cameras by sound, timecode or markers
-- [ ] Switch angles live with keys or clicks, then correct the cuts
-- [ ] Separate choice of camera and sound source
-- [ ] Automatic switching to whoever is speaking
+- [ ] Sync any number of cameras by sound, timecode or markers. *So far: works with made up recordings, 0.03 ms off with a phone, up to 10 ms from across an echoing room. Not tried with real cameras.*
+- [ ] Switch angles live with keys or clicks, then correct the cuts. *So far: works on Linux. Not tried on a small computer.*
+- [x] Separate choice of camera and sound source
+- [ ] Automatic switching to whoever is speaking. *So far: works with made up voices, one camera close to each. Not tried with real people.*
 
 **Media**
 - [ ] Bins, smart bins, tags, ratings, notes and search. *So far: a filter by name.*

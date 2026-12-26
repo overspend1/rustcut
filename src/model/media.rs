@@ -47,6 +47,8 @@ pub struct Media {
     /// a compound clip has a timeline inside instead of a file, and `path` only is its name for those who keep things by path
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
+    #[serde(default, skip_serializing_if = "no")]
+    pub cams: bool,
     /// No other timeline has this number, in no project. That is how a copied clip finds its own again: ids are used anew
     /// after an undo.
     #[serde(default, skip_serializing_if = "unborn")]
@@ -60,7 +62,7 @@ impl Media {
     /// The file was found again, maybe as another version. Takes what the file says from `new`, and keeps what somebody did to it.
     pub fn found_as(self, new: Media) -> Media {
         let Media { path, name, dur, w, h, fps, video, audio, still, loops, alpha, hdr, matrix, vcodec, sounds, .. } = new;
-        let Media { id, globe, parts, traces, beats, line, born, credit, .. } = self;
+        let Media { id, globe, parts, traces, beats, line, cams, born, credit, .. } = self;
         // no `..` here, so a new field has to be put on one of the two sides
         Media {
             id,
@@ -84,6 +86,7 @@ impl Media {
             traces,
             beats,
             line,
+            cams,
             born,
             credit,
         }

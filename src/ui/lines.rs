@@ -175,8 +175,16 @@ impl Editor {
                         follow: c.follow,
                         ..Clip::new(c.id, c.kind.clone(), c.start, c.len)
                     };
-                    let same =
-                        Clip { kin: c.kin, seed: c.seed, done: c.done, group: c.group, name: c.name.clone(), color: c.color, ..bare };
+                    let same = Clip {
+                        kin: c.kin,
+                        seed: c.seed,
+                        done: c.done,
+                        camera: c.camera,
+                        group: c.group,
+                        name: c.name.clone(),
+                        color: c.color,
+                        ..bare
+                    };
                     same != *c
                 });
                 self.sel = self.edit().take_apart(&ids);
@@ -222,7 +230,8 @@ impl Editor {
         // the clips one sees come first
         let Some(m) = all.min_by_key(|m| p.users(m.id).is_empty()) else { return };
         let (id, made_of, dur) = (m.id, p.lines_of(m), m.dur);
-        let (q, _) = self.seen_from(id);
+        let (mut q, _) = self.seen_from(id);
+        q.see_camera(None);
         self.lines.painting = true;
         self.exact.get_mut().forget(id);
         let paint = self.painter();
@@ -239,7 +248,8 @@ impl Editor {
 
     /// A job that draws one small picture of a timeline at `secs`.
     pub(super) fn line_picture(&self, id: Id, secs: f64, size: (u32, u32)) -> impl FnOnce() -> Option<Frame> + Send + use<> {
-        let (q, _) = self.seen_from(id);
+        let (mut q, _) = self.seen_from(id);
+        q.see_camera(None);
         let paint = self.painter();
         move || {
             paint(Box::new(move |r| {

@@ -16,38 +16,43 @@ struct Shown {
 struct Desk {
     want: Vec<(u64, Arc<Proxy>, usize)>,
     have: HashMap<u64, Shown>,
-    /// the clip it is decoding for right now
-    busy: Option<u64>,
+    /// the clips it is decoding for right now
+    busy: Vec<u64>,
     over: bool,
 }
 
-/// Decodes pictures of proxies on a thread of its own. For every clip only the newest wish counts.
-pub(super) struct Reader(Arc<(Mutex<Desk>, Condvar)>);
+/// Decodes pictures of proxies on threads of its own. For every clip only the newest wish counts.
+pub(super) struct Reader(Arc<(Mutex<Desk>, Condvar)>, bool);
 
 impl Reader {
-    pub fn new() -> Reader {
+    /// With `many` on screen at once nobody waits for a single one: they are there for the next picture of the window.
+    pub fn new(many: bool) -> Reader {
         let desk = Arc::new((Mutex::new(Desk::default()), Condvar::new()));
-        let me = desk.clone();
-        std::thread::spawn(move || {
-            let mut d = me.0.lock().unwrap();
-            loop {
-                d = me.1.wait_while(d, |d| d.want.is_empty() && !d.over).unwrap();
-                if d.over {
-                    return;
+        for _ in 0..if many { 3 } else { 1 } {
+            let me = desk.clone();
+            std::thread::spawn(move || {
+                let mut d = me.0.lock().unwrap();
+                loop {
+                    // one at a time for each clip, or an older picture could come after a newer one
+                    let next = |d: &Desk| d.want.iter().position(|w| !d.busy.contains(&w.0));
+                    d = me.1.wait_while(d, |d| next(d).is_none() && !d.over).unwrap();
+                    let Some(n) = next(&d).filter(|_| !d.over) else { return };
+                    let (clip, proxy, i) = d.want.remove(n);
+                    d.busy.push(clip);
+                    drop(d);
+                    let frame = proxy.picture(i);
+                    d = me.0.lock().unwrap();
+                    if let Some(at) = d.busy.iter().position(|b| *b == clip) {
+                        d.busy.swap_remove(at);
+                    }
+                    if let Some(f) = frame {
+                        d.have.insert(clip, Shown { proxy, i, frame: Arc::new(f), used: Instant::now() });
+                    }
+                    me.1.notify_all();
                 }
-                let (clip, proxy, i) = d.want.remove(0);
-                d.busy = Some(clip);
-                drop(d);
-                let frame = proxy.picture(i);
-                d = me.0.lock().unwrap();
-                d.busy = None;
-                if let Some(f) = frame {
-                    d.have.insert(clip, Shown { proxy, i, frame: Arc::new(f), used: Instant::now() });
-                }
-                me.1.notify_all();
-            }
-        });
-        Reader(desk)
+            });
+        }
+        Reader(desk, many)
     }
 
     /// Picture `i`, or the one before it when this takes longer than the window should wait.
@@ -62,8 +67,12 @@ impl Reader {
             // Mostly it is there after one or two milliseconds. That is a whole refresh earlier than looking again.
             // With nothing at all to show a clip would flash black, so that is worth a longer wait.
             let old = d.have.get(&clip).is_some_and(|s| Arc::ptr_eq(&s.proxy, proxy));
-            let most = Duration::from_millis(if old { 4 } else { 40 });
-            let more = |d: &mut Desk| !there(d) && (d.want.iter().any(|w| w.0 == clip) || d.busy == Some(clip));
+            let most = Duration::from_millis(match (self.1, old) {
+                (true, _) => 0,
+                (_, true) => 4,
+                _ => 40,
+            });
+            let more = |d: &mut Desk| !there(d) && (d.want.iter().any(|w| w.0 == clip) || d.busy.contains(&clip));
             d = self.0.1.wait_timeout_while(d, most, more).unwrap().0;
         }
         let right = there(&d);

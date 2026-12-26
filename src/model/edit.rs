@@ -1,5 +1,15 @@
 use super::*;
 
+impl Clip {
+    /// take off everything one could only see
+    pub(super) fn only_sound(&mut self) {
+        self.trans = None;
+        (self.anim_in, self.anim_out, self.anim_loop) = (vec![], vec![], vec![]);
+        self.params.retain(|p, _| Param::SOUND.contains(p) || *p == Param::Time);
+        (self.effects, self.masks, self.matte, self.blend) = (vec![], vec![], None, Blend::Normal);
+    }
+}
+
 impl Project {
     /// frames of source left before the first and after the last frame of a clip
     pub(super) fn room(&self, c: &Clip) -> (i64, i64) {
@@ -296,10 +306,7 @@ impl Project {
         let mut parts = parts;
         if self.tracks[t].kind == TrackKind::Video {
             self.tracks[t].clips[i].muted = true;
-            a.trans = None;
-            (a.anim_in, a.anim_out, a.anim_loop) = (vec![], vec![], vec![]);
-            a.params.retain(|p, _| Param::SOUND.contains(p) || *p == Param::Time);
-            (a.effects, a.masks, a.matte, a.blend) = (vec![], vec![], None, Blend::Normal);
+            a.only_sound();
         } else if let [(sound, side), rest @ ..] = parts {
             // the clip itself becomes the first part
             let c = &mut self.tracks[t].clips[i];

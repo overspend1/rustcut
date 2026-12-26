@@ -92,6 +92,9 @@ fn tabs(sel: &Sel) -> Vec<Tab<&'static str>> {
     if sel.only(space::is_light).is_some() {
         tabs.push(("Light", space::light));
     }
+    if sel.only(crate::ui::multicam::fits).is_some() {
+        tabs.push(("Cameras", crate::ui::multicam::tab));
+    }
     if sel.only(picture::fits).is_some() {
         let footage = sel.clips().any(|c| matches!(c.kind, Kind::Media(_)));
         tabs.push((if footage { "Video" } else { "Position" }, picture::show));
@@ -225,6 +228,7 @@ fn title(ed: &mut Editor, ui: &mut egui::Ui, sel: &Sel) {
         (Kind::Camera(_), _) => (theme::CONTROLLER, icons::VIDEO_CAMERA, t!("Camera")),
         (Kind::Light(_), _) => (theme::CONTROLLER, icons::LIGHTBULB, t!("Light")),
         (Kind::Material(_), _) => (theme::MATERIAL_CLIP, icons::SWATCHES, t!("Material")),
+        (_, Some(m)) if m.cams => (theme::VIDEO_CLIP, icons::VIDEO_CAMERA, t!("Multicam clip")),
         (_, Some(m)) if m.is_line() => (theme::VIDEO_CLIP, icons::STACK, t!("Compound clip")),
         (Kind::Shape(s), _) if s.is_drawing() => (theme::MATERIAL_CLIP, icons::SCRIBBLE, t!("Drawing")),
         (Kind::Shape(_), _) => (theme::MATERIAL_CLIP, icons::SHAPES, t!("Shape")),
@@ -234,6 +238,7 @@ fn title(ed: &mut Editor, ui: &mut egui::Ui, sel: &Sel) {
     };
     paint.rect_filled(pic, theme::ROUND, if strip.is_some() { theme::BACK } else { fill });
     match strip {
+        _ if crate::ui::multicam::picture(ed, &paint, pic, first) => {}
         Some(tiles) => {
             let aspect = tiles.strip.aspect;
             let k = (pic.width() / aspect).min(pic.height());

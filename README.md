@@ -4,7 +4,7 @@
 
 A video editor for Windows, Linux and Mac. It is free and it stays free: no watermark, no account, no "Pro" on the export button.
 
-**[Download it](https://github.com/rustcut/rustcut/releases)** or [come say hi on Discord](https://discord.gg/5M2BxscqTw).
+**[Download it](https://rustcut.github.io)** or [come say hi on Discord](https://discord.gg/5M2BxscqTw).
 
 ![Recorded in rustcut: a desert turns black and white, then into an old photo, then warm. A title is put into it, typed, and becomes gold. It stands in the sand and throws a shadow](docs/rustcut-moving.webp)
 
