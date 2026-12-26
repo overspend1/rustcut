@@ -118,7 +118,8 @@ pub(super) fn packets(path: &Path, more: &[&str]) -> Vec<(f64, f64, bool)> {
         c.args(["-v", "quiet", "-select_streams", stream, "-show_entries", "packet=pts_time,duration_time,flags", "-of", "csv=p=0"])
             .args(more);
         open(&mut c, path);
-        let out = c.stdout(Stdio::piped()).output();
+        // without an index all of the file is read
+        let out = within(c, Duration::from_secs(600));
         let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         let line = |l: &str| {
             let mut f = l.split(',');

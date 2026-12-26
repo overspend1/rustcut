@@ -4,8 +4,10 @@ use crate::media::{cache_dir, ffmpeg, inside, no_start, open};
 use crate::model::*;
 use memmap2::{Mmap, MmapMut};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 /// A decoded sound: 48 kHz i16, mapped from a cache file so length does not cost memory.
 /// ponytail: i16 clips sources louder than 0 dB, switch the cache to f32 if that is ever heard
@@ -33,6 +35,8 @@ impl Pcm {
         let _ = f.try_lock_shared();
         let _ = f.set_modified(std::time::SystemTime::now()); // the cache drops what was not used for longest
         // an empty file can not be mapped
+        // SAFETY: nobody writes into a finished file of the cache, a new one is renamed into its place, and cleaning only takes its
+        // name away. Another program that cut it short would end us with SIGBUS, that is the price for hours of sound without memory.
         let map = if f.metadata()?.len() >= 4 { Some(unsafe { Mmap::map(&f)? }) } else { None };
         let gain = std::fs::read(path.with_extension("gain")).ok().and_then(|b| Some(f32::from_le_bytes(b.try_into().ok()?)));
         let gain = gain.unwrap_or(1.0);
@@ -180,6 +184,8 @@ fn cached(of: (&Path, &[Stamp]), how: Heard, channels: u8, make: impl FnOnce(&Pa
         if gain != 1.0 {
             std::fs::write(file.with_extension("gain"), gain.to_le_bytes()).map_err(|e| e.to_string())?;
         }
+        // a power cut must not leave a file that has its name and no sound
+        std::fs::File::options().append(true).open(&part).and_then(|f| f.sync_all()).map_err(|e| plain(&e))?;
         std::fs::rename(&part, &file).map_err(|e| e.to_string())
     });
     if let Err(e) = made {
@@ -210,18 +216,56 @@ fn patch(from: &Path, to: &Path, repairs: &[Repair]) -> std::io::Result<()> {
     if f.metadata()?.len() < 4 {
         return Ok(());
     }
+    // SAFETY: an unfinished file with the number of this process in its name, nobody else has it
     let mut map = unsafe { MmapMut::map_mut(&f)? };
     let whole = map.len() / 4 * 4;
     repairs.iter().for_each(|r| repair(bytemuck::cast_slice_mut(&mut map[..whole]), r));
     map.flush()
 }
 
-fn convert(c: &mut std::process::Command, af: &str, count: usize, to: &Path) -> Result<(), String> {
-    let out = c
-        .args(["-af", af, "-ac", &count.to_string(), "-f", "s16le"])
-        .arg(to)
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| no_start("ffmpeg", e))?;
-    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+fn convert(c: &mut Command, af: &str, count: usize, to: &Path) -> Result<(), String> {
+    c.args(["-af", af, "-ac", &count.to_string(), "-f", "s16le"]).arg(to);
+    let (good, said) = growing(c, to, Duration::from_secs(120)).map_err(|e| no_start("ffmpeg", e))?;
+    if good { Ok(()) } else { Err(said) }
+}
+
+/// Runs a program that writes into a file, and ends it when that has not grown for so long. Gives whether it went well, and its
+/// words. A sound can take an hour to read, so there is no time for all of it.
+fn growing(c: &mut Command, to: &Path, still: Duration) -> std::io::Result<(bool, String)> {
+    let mut child = c.stderr(Stdio::piped()).spawn()?;
+    let mut errors = child.stderr.take().unwrap();
+    let words = std::thread::spawn(move || {
+        let mut said = vec![];
+        let _ = std::io::Read::read_to_end(&mut errors, &mut said);
+        String::from_utf8_lossy(&said).trim().to_string()
+    });
+    let (mut had, mut since, mut hangs) = (0, Instant::now(), false);
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        let len = to.metadata().map_or(0, |m| m.len());
+        if len != had {
+            (had, since) = (len, Instant::now());
+        }
+        if since.elapsed() > still {
+            hangs = true;
+            let _ = child.kill();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let said = words.join().unwrap_or_default();
+    Ok((status.success() && !hangs, if hangs { t!("ffmpeg stood still, the file may be on a drive that is gone").into() } else { said }))
+}
+
+#[test]
+fn a_decoder_that_stands_still_is_ended() {
+    let d = crate::media::tests::dir("still");
+    let to = d.join("a.pcm");
+    let mut c = ffmpeg();
+    c.args(["-re", "-f", "lavfi", "-i", "sine=d=60:r=8000", "-f", "s16le", "-flush_packets", "0"]).arg(&to);
+    let start = Instant::now();
+    let (good, said) = growing(&mut c, &to, Duration::from_millis(1500)).unwrap();
+    assert!(!good && said.contains("stood still") && start.elapsed().as_secs() < 30, "{said}");
+    crate::media::tests::clear(&d);
 }
