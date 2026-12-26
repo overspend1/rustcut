@@ -136,7 +136,7 @@ fn examples() {
     write("ex-50-hole-before", &s.mix(0, 9 * SR as usize, 1000));
     s.p.save(&std::env::current_dir().unwrap().join("shots/sound-holes.rustcut")).unwrap();
     let h = s.p.holes(&Default::default(), 120)[0];
-    let made = write_sound(&crate::audio::room(&s.p, &s.bank, &h).unwrap(), &s.dir, "Room").unwrap();
+    let made = write_all(&crate::audio::room(&s.p, &s.bank, &h).unwrap().0, 2, &s.dir, "Room").unwrap();
     let id = s.p.id();
     s.p.media.push(Media { id, ..crate::media::probe(&made).unwrap() });
     s.p.fill_hole(&h, id).unwrap();

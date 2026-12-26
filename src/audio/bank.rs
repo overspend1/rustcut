@@ -243,7 +243,7 @@ impl Bank {
         Ok(all)
     }
 
-    fn wait(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], stop: &AtomicBool) -> Result<Arc<Pcm>, String> {
+    pub(super) fn wait(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], stop: &AtomicBool) -> Result<Arc<Pcm>, String> {
         let key = (m.path.clone(), how);
         while !stop.load(Ordering::Relaxed) {
             // again every time: an unheld one can be forgotten before we see it
