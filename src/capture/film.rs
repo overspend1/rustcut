@@ -185,7 +185,9 @@ impl Shoot {
 
     pub(super) fn start(&self, way: &[String], path: &Path, zero: f64, go: &dyn Fn() -> bool) -> Result<Film, String> {
         let mut child = self.command(way, path, zero).spawn().map_err(|e| no_start("ffmpeg", e))?;
-        together(&child);
+        if !together(&child) {
+            eprintln!("Windows does not end the recording with rustcut: {}", std::io::Error::last_os_error()); // stays English
+        }
         let seen = Arc::<Mutex<Seen>>::default();
         let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
         let (a, b) = (seen.clone(), seen.clone());
