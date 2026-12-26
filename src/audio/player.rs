@@ -71,6 +71,14 @@ impl Play {
         (v[0], v[1]) = (v[0] + own[0], v[1] + own[1]);
         v.map(|x| x.clamp(-1.0, 1.0))
     }
+    /// what the sound card gets
+    fn fill(&mut self, out: &mut [f32], channels: usize) {
+        self.lump = out.len() / channels;
+        for o in out.chunks_exact_mut(channels) {
+            o.copy_from_slice(&self.take()[..channels]);
+        }
+        self.taken = Instant::now();
+    }
     /// the card takes samples in lumps, glide between them
     fn since(&self) -> f64 {
         self.taken.elapsed().as_secs_f64().min(0.03) * SR as f64
@@ -273,11 +281,7 @@ impl Player {
             let t = info.timestamp();
             let mut s = me.0.lock().unwrap();
             s.late = t.playback.checked_duration_since(t.callback).unwrap_or_default().as_secs_f64().min(1.0);
-            s.lump = out.len() / channels;
-            for o in out.chunks_exact_mut(channels) {
-                o.copy_from_slice(&s.take()[..channels]);
-            }
-            s.taken = Instant::now();
+            s.fill(out, channels);
         };
         let stream = device.build_output_stream(config, fill, move |_| broken.store(true, Ordering::Relaxed), None).ok()?;
         stream.play().ok()?;
@@ -429,4 +433,99 @@ fn going_around_leaves_no_gap() {
     let mut p = play(1, 10, Some((10, 13)));
     (0..5).for_each(|_| p.put(&vec![Wide::default(); p.room(16)]));
     assert_eq!((0..7).map(|i| p.place(i)).collect::<Vec<_>>(), [10, 11, 12, 10, 11, 12, 10]);
+}
+
+/// How long the sound card and a microphone wait for our locks while the window draws, the mixer runs and everything is busy:
+/// `BUSY=20 SECS=20 cargo test how_long_the_card_waits -- --ignored --nocapture`
+#[test]
+#[ignore = "only measures"]
+fn how_long_the_card_waits() {
+    let number = |k: &str, or: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (busy, secs) = (number("BUSY", 20), number("SECS", 20));
+    let mut s = crate::audio::tests::Studio::new("howlong");
+    for t in 0..12 {
+        let m = s.media(secs as f32 + 5.0, |i| 0.05 * (i * 0.01 * (t + 1) as f32).sin());
+        s.clip(t, m, 0, (secs as i64 + 4) * 30, 0);
+    }
+    let _all = s.bank.wait_all(&s.p, &AtomicBool::new(false)).unwrap();
+    let (player, tape, on) = (Player::new(s.bank.clone()), Tape::fake(48000, true), AtomicBool::new(true));
+    let rec = tape.record(&s.dir, "Voice").unwrap();
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    let say = |what: &str, mut all: Vec<f64>| {
+        all.sort_by(f64::total_cmp);
+        let at = |x: f64| all[((all.len() - 1) as f64 * x) as usize];
+        let over = |x: f64| all.iter().filter(|v| **v > x).count();
+        let (half, most, top) = (at(0.5), at(0.999), at(1.0));
+        println!("{what}: {} times, half under {half:.4} ms, 999 of 1000 under {most:.3}, longest {top:.3}, over 1 ms {}, over 5 ms {}", all.len(), over(1.0), over(5.0));
+    };
+    // a thread that is woken every so many ms, with how late it was
+    let every = |ms: f64, job: &mut dyn FnMut(f64)| {
+        let (begin, mut n) = (Instant::now(), 0.0);
+        while on.load(Ordering::Relaxed) {
+            n += 1.0;
+            let due = begin + Duration::from_secs_f64(n * ms / 1000.0);
+            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            job(due.elapsed().as_secs_f64() * 1000.0);
+        }
+    };
+    let p = Arc::new(s.p.clone());
+    player.play(p.clone(), 0, 1);
+    std::thread::scope(|scope| {
+        (0..busy).for_each(|_| _ = scope.spawn(|| while on.load(Ordering::Relaxed) { std::hint::spin_loop() }));
+        scope.spawn(|| {
+            let (mut wait, mut whole, mut late, mut out) = (vec![], vec![], vec![], [0f32; 960]);
+            every(10.0, &mut |by| {
+                let from = Instant::now();
+                let mut s = player.0.lock().unwrap();
+                wait.push(ms(from.elapsed()));
+                s.fill(&mut out, 2);
+                drop(s);
+                whole.push(ms(from.elapsed()));
+                late.push(by);
+            });
+            say("the card waits for the lock", wait);
+            say("  all of its call", whole);
+            say("  its thread woke up late, not our doing", late);
+        });
+        scope.spawn(|| {
+            let mut whole = vec![];
+            every(10.0, &mut |_| {
+                let from = Instant::now();
+                tape.feed(&[[0.1; 2]; 480], 0.0, &player);
+                whole.push(ms(from.elapsed()));
+            });
+            say("the microphone, all of its call", whole);
+        });
+        scope.spawn(|| {
+            let (mut whole, mut n) = (vec![], 0);
+            every(7.0, &mut |_| {
+                // an edit in every picture, and a jump twice a second
+                let new = Arc::new((*p).clone());
+                n += 1;
+                let from = Instant::now();
+                if n % 70 == 0 {
+                    player.play(new, 0, 1);
+                } else {
+                    player.update(&new, None);
+                }
+                let _ = (player.frame(), player.level(), player.sample(), tape.read());
+                whole.push(ms(from.elapsed()));
+            });
+            say("the window, five calls", whole);
+        });
+        scope.spawn(|| {
+            // as an export does
+            let (mut mixer, mut out, mut at) = (Mixer::new(None), vec![[0f32; 2]; 24000], 0);
+            while on.load(Ordering::Relaxed) {
+                mixer.mix(&p, &s.bank, at % (secs as i64 * SR), 1, &mut out);
+                at += 24000;
+            }
+        });
+        let args = ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60", "-c:v", "libx264", "-f", "null", "-"];
+        let mut film = crate::media::ffmpeg().args(args).spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(secs));
+        on.store(false, Ordering::Relaxed);
+        let _ = film.kill().and_then(|_| film.wait());
+    });
+    rec.stop(None).unwrap();
 }
