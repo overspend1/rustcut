@@ -250,7 +250,7 @@ fn a_new_person_goes_through_the_tutorial() {
 fn a_person_goes_through_the_lessons() {
     let languages = ["en", "ru"];
     std::thread::scope(|s| {
-        let all: Vec<_> = languages.iter().flat_map(|l| [NEW[0], NEW[3]].map(|size| s.spawn(move || lessons(l, size)))).collect();
+        let all: Vec<_> = languages.iter().flat_map(|l| [NEW[1], NEW[3]].map(|size| s.spawn(move || lessons(l, size)))).collect();
         all.into_iter().for_each(|t| t.join().unwrap());
     });
 }
@@ -292,6 +292,27 @@ fn lessons(language: &str, size: egui::Vec2) {
     }
     let ours = |t: &String| !t.contains("os error") && !t.contains("Hey") && !t.contains(".mp4") && !t.contains(".ogg");
     assert!(language != "ru" || w.english.keys().all(|t| !ours(t)), "{:?}", w.english);
+}
+
+/// The line above "Find the beat" opens a window and hears the beat too. It does not stay in the way.
+#[test]
+fn the_line_beside_the_right_one() {
+    let mut w = begin(NEW[0], "en");
+    let beat = LESSONS.iter().position(|l| l.key == "beat").unwrap();
+    w.app.ed.learn(beat);
+    w.look("begun");
+    w.app.ed.act(Action::FitMusic);
+    w.look("the wrong line");
+    assert!(w.find("Fit the music").is_some());
+    for _ in 0..600 {
+        if w.step() == Some(Step::CutBeat) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        w.frame(vec![]);
+    }
+    w.look("the next step");
+    assert!(w.step() == Some(Step::CutBeat) && w.find("Fit the music").is_none(), "{:?}", w.now);
 }
 
 #[test]

@@ -374,6 +374,11 @@ impl Editor {
         }
     }
 
+    /// Closes the window that fits music, what it has done stays.
+    pub fn close_fit(&mut self) {
+        self.music.fit = None;
+    }
+
     fn refit(&mut self) {
         let Some(f) = &mut self.music.fit else { return };
         let Some((c, m)) = f.before.clip(f.clip).and_then(|c| Some((c.clone(), f.before.media_of(c)?.clone()))) else { return };
@@ -505,7 +510,7 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
     }
     let (mut open, mut want, mut exact) = (true, f.want, f.exact);
     let own = f.before.clip(f.clip).map_or(0.0, |c| ed.p.fps.secs(c.len));
-    let (busy, result) = (f.busy || f.result.is_none(), f.result.clone());
+    let (busy, result, asked) = (f.busy || f.result.is_none(), f.result.clone(), f.turn > 1);
     window(ctx, "Fit the music", "fit music", &mut open, 340.0, None, |ui| {
         ui.weak(tf!("It is {} long. The beginning and the end stay, in between it jumps where it sounds alike.", clock(own)));
         ui.add_space(6.0);
@@ -522,7 +527,7 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
         ui.checkbox(&mut exact, t!("Exactly this long"))
             .on_hover_text(t!("Jumps are whole beats. The rest is made up by up to 2% more or less speed"));
         ui.add_space(4.0);
-        answer(ui, busy, &result);
+        answer(ui, busy, &result, asked);
         ui.add_space(4.0);
         ui.weak(t!("The cuts are normal cuts, you can move them."));
     });
@@ -538,7 +543,8 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
     }
 }
 
-fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), String>>) {
+/// What came out. That something does not work is only a warning once somebody has `asked` for a length of their own.
+fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), String>>, asked: bool) {
     match result {
         _ if busy => drop(ui.weak(t!("Listening to it"))),
         Some(Ok((secs, joints, alike))) => {
@@ -555,7 +561,7 @@ fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), Str
             let (now, tenth) = (clock(*secs), (secs.fract() * 10.0).floor());
             ui.label(tf!("Now {}. {cuts}.", format!("{now}{}{tenth:.0}", crate::lang::now().point)));
         }
-        Some(Err(e)) => drop(ui.label(RichText::new(e).color(theme::KEY))),
+        Some(Err(e)) => drop(ui.label(RichText::new(e).color(if asked { theme::KEY } else { theme::DIM }))),
         None => {}
     }
 }
