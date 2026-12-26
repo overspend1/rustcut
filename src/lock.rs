@@ -1,6 +1,5 @@
-//! `Mutex` and `Condvar` as in the standard library, but a panic while somebody holds one does not end everybody who comes after:
-//! the window catches panics and goes on, and it needs the same player, the same lists. So nothing may lie in here that is wrong
-//! when it is half changed. Such a thing is taken out while it is worked on, as the `Renderer` in ui/lines.rs is.
+//! `Mutex` and `Condvar` as in the standard library, but a panic while one is held does not lock out the others.
+//! Nothing in here may be wrong when half changed: such a thing is taken out while worked on, as `Renderer` in ui/lines.rs.
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{LockResult, MutexGuard, PoisonError, WaitTimeoutResult};
 use std::time::Duration;
@@ -66,7 +65,6 @@ fn a_panic_does_not_lock_the_others_out() {
     assert_eq!(*news.wait_timeout_while(v, Duration::from_millis(1), |_| true).unwrap().0, 2);
 }
 
-/// One habit for all of them, also for whoever comes later.
 #[test]
 fn nobody_uses_the_other_locks() {
     let mut dirs = vec![std::path::PathBuf::from("src")];

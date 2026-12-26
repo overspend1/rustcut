@@ -1,3 +1,4 @@
+//! Reads a rendered picture back from the graphics card, which may be slow or hang.
 use crate::render::*;
 use eframe::wgpu;
 use std::time::{Duration, Instant};

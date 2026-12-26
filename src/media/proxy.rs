@@ -14,8 +14,7 @@ use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options:
 
 /// lines of a proxy picture, columns when the video is upright
 const SIDE: u32 = 432;
-/// Ends every finished file, change it when anything about them changes. Those with a 1 can have the wrong colours of a
-/// graphics card that was not checked.
+/// Ends every finished file, change it when anything about them changes.
 const MAGIC: u64 = u64::from_le_bytes(*b"rcproxy2");
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -28,9 +27,7 @@ enum Stage {
 }
 
 struct Frames {
-    /// The one handle for writing and reading, locked so that nobody cleans the file away. On Windows a
-    /// lock keeps out every other handle, also our own. Not mapped: the file grows while it is used, and
-    /// reading a file that somebody cut short is an error here and a crash there.
+/// The one handle for writing and reading. Locked, so nobody cleans the file away. Not mapped: it grows while used.
     file: Option<File>,
     /// where each picture starts, and where the last one ends
     at: Vec<u64>,
@@ -226,7 +223,6 @@ impl Proxy {
         let i = ((secs + 0.001) * self.spec.fps.f64()).max(0.0) as usize;
         let f = self.frames.lock().unwrap();
         let n = f.at.len().checked_sub(1).filter(|n| *n > 0)?;
-        // past the end the last frame stays
         if f.stage == Stage::Done { Some(i.min(n - 1)) } else { Some(i).filter(|i| *i < n) }
     }
 
@@ -270,7 +266,6 @@ pub struct Proxies(pub(super) Arc<Shop>);
 #[derive(Default)]
 pub(super) struct Shop {
     pub(super) list: Mutex<HashMap<PathBuf, Arc<Proxy>>>,
-    /// held by whoever is making one
     pub(super) turn: Mutex<()>,
     playing: AtomicBool,
     asked: AtomicU64,
@@ -301,11 +296,9 @@ impl Proxies {
             let shop = self.0.clone();
             std::thread::spawn(move || {
                 let file = |p: &Proxy| Some(cache_dir().join(p.name()?));
-                // those that are there already do not wait in line
                 new.retain(|p| file(p).and_then(|f| p.load(&f)).is_none());
                 while !new.is_empty() {
                     let _turn = shop.turn.lock().unwrap();
-                    // an hour of film takes minutes, so the one somebody works with goes before the others
                     let next = (0..new.len()).rev().max_by_key(|i| new[*i].wanted.load(Ordering::Relaxed)).unwrap_or(0);
                     let p = new.remove(next);
                     match file(&p) {

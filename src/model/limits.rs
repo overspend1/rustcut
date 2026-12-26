@@ -1,5 +1,5 @@
-//! How many of everything a project can have. The window refuses one more, with the sentence that is here, and opening a project
-//! goes by the same numbers: so nothing that could be made is lost on the way through a file.
+//! How many of everything a project can have, and what is said when there is one more.
+//! Opening a file goes by the same numbers, so nothing that could be made is lost.
 use super::*;
 use std::collections::BTreeMap;
 
@@ -83,7 +83,7 @@ impl Project {
         why
     }
 
-    /// Makes of a project what comes out of its file: `check` for one that was made here. Err says why it can not be saved like that.
+    /// `check` for a project made here. Err says why it can not be saved.
     pub fn as_saved(&mut self) -> Result<(), String> {
         match self.too_many() {
             Some(why) => Err(t!(why).into()),

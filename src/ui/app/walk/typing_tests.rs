@@ -116,7 +116,6 @@ fn what_ends_typing() {
     w.app.ed.play(0.0);
     w.app.ed.seek(0);
 
-    // everything taken away, and written again
     begin(&mut w);
     let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
     w.with(Key::A, ctrl);
@@ -128,7 +127,6 @@ fn what_ends_typing() {
     assert_eq!(w.says(), "Again\nand on");
     w.key(Key::Escape);
 
-    // a drag still moves it, and an emoji is a picture
     let at = w.app.ed.p.clip(1).unwrap().get(Param::X, 0.0);
     let button = |pos, pressed| vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }];
     w.go(middle);

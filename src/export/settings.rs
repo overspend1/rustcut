@@ -24,11 +24,9 @@ pub struct Settings {
     pub profile: String,
     /// kbit/s of the sound next to a picture and in mp3
     pub sound_bitrate: u32,
-    /// fold a surround project down to two speakers
     pub stereo: bool,
     /// frames of the project, end not included
     pub range: Option<(i64, i64)>,
-    /// markers become chapters of the video
     pub chapters: bool,
     /// Names of caption tracks that players can switch on and off. They are not in the picture then.
     pub captions: Vec<String>,

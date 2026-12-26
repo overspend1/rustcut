@@ -7,7 +7,6 @@ use std::f32::consts::TAU;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Mask {
-    /// different from the others in the same list
     pub id: Id,
     pub shape: Form,
     #[serde(default)]
@@ -25,11 +24,9 @@ pub struct Mask {
     /// goes along with a thing in the picture of its clip
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stick: Option<Stick>,
-    /// by `Value::key` like those of an effect
     #[serde(default)]
     pub values: BTreeMap<String, Vec<Anim>>,
-    /// The points of a path: x and y in the box of the mask, which goes from -0.5 to 0.5, then how far away the ends of
-    /// its two handles are, the one to the point before first. Every number has keyframes of its own, a person sees one line.
+    /// Points: x and y in the box of the mask (-0.5 to 0.5), then the two handle offsets, each with its own keyframes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<[Anim; 6]>,
 }
@@ -69,8 +66,7 @@ impl Join {
     ];
 }
 
-/// What another track shows cuts this clip out. A track and not a clip, so cuts on either of them change nothing.
-/// Where nothing is on it nothing is seen of this clip either.
+/// What another track shows cuts this clip out. Where nothing is on that track, nothing of this clip is seen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Matte {
     /// `Track::id`. A track that is gone cuts nothing.
@@ -83,8 +79,7 @@ pub struct Matte {
 }
 
 impl Project {
-    /// Does this clip cut another one, at any moment of its time? Then it is never shown itself: letters with a video in them must
-    /// not flash up before and after that video. Other clips of its track are pictures like all others.
+    /// Does this clip cut another one at some moment? Then it is never shown itself, so letters do not flash up.
     /// Pieces of one that was split count together.
     pub fn cuts(&self, track: usize, i: usize) -> bool {
         if self.tracks.iter().flat_map(|t| &t.clips).all(|c| c.matte.is_none()) {
@@ -323,13 +318,10 @@ impl Mask {
             values: BTreeMap::new(),
             path: vec![],
         };
-        // round on a usual picture. On a line of text or a panorama it is stretched, so there is as much to see of both sides
         let high = 0.6 * size[1].min(size[0] / shape.ratio());
         let (wide, high) = ((high * shape.ratio()).max(0.3375 * size[0]), high.max(0.3375 * size[1]));
         let first: &[(&str, f32)] = match shape {
-            // the left half, that is what most people want to show next to something else
             Form::Half => &[("angle", -90.0)],
-            // points are where the mouse was until the path is closed
             Form::Path => &[("width", 1.0), ("height", 1.0)],
             _ => &[("width", wide), ("height", high)],
         };
@@ -365,11 +357,9 @@ impl Mask {
         let v = self.known(of).find(|v| v.key == key)?;
         (part < v.parts()).then_some(Slot::Mask((of, self.id), v, part))
     }
-    /// all the numbers of its path, which are one thing to a person
     pub fn shape_slot(&self, of: Id) -> Option<Slot> {
         (!self.path.is_empty()).then_some(Slot::Path((of, self.id), self.path.len() as u16, 0))
     }
-    /// every value for a list
     pub fn slots(&self, of: Id) -> Vec<Slot> {
         let values = self.known(of).flat_map(|v| (0..v.parts()).map(move |i| (v, i)));
         self.shape_slot(of).into_iter().chain(values.map(|(v, i)| Slot::Mask((of, self.id), v, i))).collect()
@@ -426,7 +416,7 @@ impl Mask {
         }
         out
     }
-    /// A line that goes from one place to another, and does not come back to where it began like a circle drawn by hand.
+    /// A line that goes from one place to another, not back to where it began like a drawn circle.
     pub fn aims(&self, t: f64) -> bool {
         let (Some(last), true) = (self.path.len().checked_sub(1), self.line && !self.open) else { return false };
         let size = [self.at("width", 0, t), self.at("height", 0, t)];
@@ -468,7 +458,6 @@ impl Mask {
             opacity: self.at("opacity", 0, t),
         }
     }
-    /// does something to the picture
     fn works(&self) -> bool {
         !self.off && !self.open && (self.shape != Form::Path || self.path.len() > 2)
     }
@@ -488,8 +477,6 @@ impl Mask {
         self.path.iter_mut().flat_map(|p| p.iter_mut().skip(over as usize).step_by(2)).for_each(|a| turn(a, 0.0));
     }
 
-    // the points of a path
-
     /// Change the points as they are at frame `t`. Once one of them has keys all of them get one here, so a shape is never
     /// half old and half new.
     pub fn reshape(&mut self, t: i64, change: impl FnOnce(&mut Vec<[f32; 6]>)) {
@@ -504,8 +491,7 @@ impl Mask {
             }
             match a.keys.binary_search_by_key(&t, |k| k.t) {
                 Ok(i) => a.keys[i].v = v,
-                // an outline that follows something must not stop at every key
-                Err(i) => a.keys.insert(i, Key { t, v, ease: i.checked_sub(1).map_or(Ease::Linear, |i| a.keys[i].ease) }),
+                    Err(i) => a.keys.insert(i, Key { t, v, ease: i.checked_sub(1).map_or(Ease::Linear, |i| a.keys[i].ease) }),
             }
         }
     }
@@ -548,7 +534,6 @@ impl Mask {
         let far = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
         let way = far(before, next).max(1e-6);
         for k in 0..2 {
-            // four points of a square become a circle
             let d = (next[k] - before[k]) / way * 0.39 / size[k].max(1e-6);
             (points[i][2 + k], points[i][4 + k]) = (-d * far(before, me), d * far(next, me));
         }

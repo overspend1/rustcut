@@ -55,9 +55,7 @@ impl Spec {
     pub(super) fn filtered(&self, mut c: Command, first: i64, hwaccel: bool, to: Option<&str>, out: &str) -> Command {
         let mut vf = String::new();
         if !self.still {
-            // -noaccurate_seek starts at the key frame before `at` and gives what comes earlier a
-            // negative time. fps then holds the last frame shown at or before each output time.
-            // That is exact for variable frame rates too, where dropping early frames is not.
+            // -noaccurate_seek starts at the key frame before `at`, fps holds the last frame shown at or before each time.
             // Times stay as they are in the file, `zero` is the one that belongs to `at`.
             let at = (self.src_in + self.fps.secs(first) * self.speed).max(0.0);
             let clock = inside(&self.path);
@@ -67,8 +65,7 @@ impl Spec {
                 let (kind, filters) = hardware::card(&self.path);
                 c.args(["-hwaccel", kind]);
                 vf += filters;
-                // A busy Apple chip loses pictures. ffmpeg would show the one before instead and be happy, so it has to
-                // stop there, and the processor goes on.
+                // a busy Apple chip loses pictures, -xerror makes ffmpeg stop instead of showing the one before
                 if cfg!(target_os = "macos") {
                     c.arg("-xerror");
                 }
@@ -110,7 +107,7 @@ pub(super) fn scaled(
     };
     let matrix = crate::model::matrix(matrix);
     match to {
-        // `scale` makes greys up to two steps darker on the way from one matrix to another, and takes longer
+        // `scale` makes greys up to two steps darker between matrices, and is slower
         Some(to) if to != matrix => format!(
             "{size}:in_color_matrix={matrix}:out_color_matrix={matrix}:out_range=tv,format=yuv420p,\
              colormatrix={matrix}:{to},scale=in_color_matrix={to}{end}{out}"

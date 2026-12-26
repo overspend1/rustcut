@@ -1,5 +1,5 @@
-//! Files that every window of rustcut writes: the settings and the layout of the pages. Each window puts in only what it has changed
-//! itself, so two of them do not take anything away from each other.
+//! Files that every window writes: the settings and the layout of the pages. Each puts in only what it changed,
+//! so two of them do not take anything away from each other.
 use crate::model::replace_file;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -24,7 +24,7 @@ impl Was {
         Was(serde_json::to_vec(what).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default())
     }
 
-    /// Write `what` into `file` with everything that others have written there since. `lists` knows those that are more than one value.
+    /// Write `what` into `file` with what others have written there since. `lists` knows those that are more than one value.
     pub fn save(&mut self, file: &Path, what: &impl Serialize, lists: Lists) -> std::io::Result<()> {
         let lock = std::fs::File::options().write(true).create(true).truncate(false).open(file.with_extension("lock"))?;
         lock.lock()?;
@@ -74,13 +74,11 @@ fn two_windows_keep_what_each_has_changed() {
     let start = json!({"scale": 1, "colour": [1, 2, 3], "keys": {"a": "A", "b": "B"}, "recent": ["x", "y"]});
     let (mut one, mut two) = (Was::now(&start), Was::now(&start));
     one.save(&file, &json!({"scale": 1, "colour": [9, 2, 3], "keys": {"a": "1", "c": "C"}, "recent": ["z", "x", "y"]}), lists).unwrap();
-    // the other one knows nothing of that
     let mine = json!({"scale": 2, "colour": [1, 2, 8], "keys": {"a": "A", "b": "B", "d": "D"}, "recent": ["w", "x"]});
     two.save(&file, &mine, lists).unwrap();
     let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
     let want = json!({"scale": 2, "colour": [1, 2, 8], "keys": {"a": "1", "c": "C", "d": "D"}, "recent": ["w", "x", "z"]});
     assert_eq!(read(), want);
-    // saved again without a change nothing goes back to how it was here
     two.save(&file, &mine, lists).unwrap();
     assert_eq!(read(), want);
     crate::media::tests::clear(&d);

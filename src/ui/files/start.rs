@@ -54,7 +54,7 @@ impl Start {
 }
 
 impl Editor {
-    /// Show it, when there is something to show. Somebody new gets to work at once.
+    /// Show it, when there is something to show.
     pub fn start_page(&mut self) {
         if !self.files.looked {
             self.files.looked = true;
@@ -364,16 +364,14 @@ mod tests {
     #[test]
     fn projects_get_a_picture_and_keep_it() {
         let d = dir("startpage");
-        // black for a second, then red
         let film = d.join("a.mp4");
         let src = "color=black:s=64x36:r=30:d=4,format=rgb24,geq=r='255*gt(N,29)':g=0:b=0";
         make(&["-f", "lavfi", "-i", src, "-pix_fmt", "yuv420p"], &film);
         let mut p = Project { w: 1080, h: 1920, ..Default::default() };
         p.media.push(crate::model::Media { id: 100, ..crate::media::probe(&film).unwrap() });
         let mut c = Clip::new(1, Kind::Media(100), 0, 120);
-        c.anim(crate::model::Param::Scale).v = 4.0; // fills the tall picture
+        c.anim(crate::model::Param::Scale).v = 4.0;
         p.tracks[0].clips.push(c);
-        // it was saved with another timeline open, which is empty
         let other = p.new_line();
         p.open_line(other);
         let (good, bad) = (d.join("ü 日本.rustcut"), d.join("gone.rustcut"));
@@ -406,14 +404,12 @@ mod tests {
             assert_eq!((pics.len(), pics[0].w, pics[0].h), (1, 120, 216), "round {round}");
             let middle = &pics[0].data[(108 * 120 + 60) * 4..][..3];
             assert!(middle[0] > 200 && middle[1] < 40, "{middle:?}");
-            // what no project uses any more is gone, the one that is there is read the next time
-            assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
+                assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
         }
         // Windows waits until the last ffmpeg has let go of it
         let gone = (0..500).any(|_| std::fs::remove_file(&film).is_ok() || std::thread::sleep(Duration::from_millis(10)) != ());
         assert!(gone);
         assert!(run(vec![]).iter().any(|n| matches!(n, News::Picture(..))), "it came from the cache");
-        // drafts, one of them empty
         let news = run(vec![Arc::new(Project::default()), Arc::new(p.clone())]);
         assert!(!news.iter().any(|n| matches!(n, News::Picture(What::Draft(0), _))));
         clear(&d);

@@ -1,3 +1,4 @@
+//! The export window: the settings, the picture of the frame, and what is running or finished.
 mod choice;
 mod queue;
 mod replace;
@@ -56,7 +57,6 @@ pub struct State {
     jobs: Vec<Job>,
     /// one more is being set up while others are on their way
     more: bool,
-    /// they want to leave as soon as everything is written
     then_close: bool,
     pick: Pick,
     /// whether there is a file with this name, and a folder for it, looked up now and then
@@ -64,7 +64,6 @@ pub struct State {
     /// waits for an answer about the file it would replace
     ask: Option<export::Settings>,
     preset: String,
-    /// how many are in the settings file
     presets: usize,
     shot: Shot,
     /// captions that become a track to switch on and off instead of a part of the picture
@@ -146,7 +145,6 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
         st.presets = presets;
     }
     if st.was_open && !ed.show_export && st.run.is_none() {
-        // the results were seen
         st.jobs.clear();
     }
     st.was_open = ed.show_export;
@@ -263,9 +261,7 @@ fn choose(ed: &mut Editor, st: &mut State, ui: &mut Ui) {
 
     ui.add_space(4.0);
     ui.horizontal_top(|ui| {
-        // with large texts in a small window only the settings fit
         if ui.available_width() > 700.0 {
-            // without the captions that are not in it
             let bare = st.bare.take().filter(|b| Arc::ptr_eq(&b.0, &p) && b.1 == st.apart).unwrap_or_else(|| {
                 let mut q = (*p).clone();
                 q.hide_captions(&st.apart.iter().cloned().collect::<Vec<_>>());
@@ -398,7 +394,6 @@ fn ending(ed: &mut Editor, p: &Project, ui: &mut Ui) {
     ui.end_row();
 }
 
-/// one line about what happens to it
 fn rest_of_the_sound(ed: &mut Editor, p: &Project, ui: &mut Ui) {
     let (format, Some(left)) = (ed.settings.export.format, sound_left(p)) else { return };
     let long = widgets::length(p.fps.secs(left));
@@ -567,7 +562,6 @@ fn simple(ed: &mut Editor, st: &mut State, p: &Project, ui: &mut Ui) {
     captions(st, p, ui);
 }
 
-/// The sound in one file or in several.
 fn parts(c: &mut Choice, p: &Project, ui: &mut Ui) {
     let some = |by| stems(p, by).len() > 1;
     let (tracks, groups) = (some(By::Track), some(By::Group) && !p.buses.is_empty());
@@ -666,7 +660,6 @@ fn expert(ed: &mut Editor, st: &mut State, p: &Project, known: Option<&[&'static
     });
     ui.end_row();
 
-    // the ones people look at, with a quality and an encoder to choose
     let coded = c.format.video() && !c.format.editing();
     if coded {
         ui.weak(t!("File"));

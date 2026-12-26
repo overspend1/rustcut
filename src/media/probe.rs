@@ -1,3 +1,4 @@
+//! Opens a media file with ffprobe: its length, tracks and size, or why it can not be edited.
 use crate::media::inside::around;
 use crate::media::*;
 use crate::model::*;
@@ -36,8 +37,7 @@ pub fn probe(path: &Path) -> Result<Media, String> {
         let mut turn = turned(v);
         let (mut w, mut h) = (w, h);
         if m.still && turn.is_none() {
-            // a camera writes into the picture itself which way is up
-            let frame = ask(path, &["-select_streams", "V:0", "-show_frames", "-read_intervals", "%+#1"])?.0;
+                let frame = ask(path, &["-select_streams", "V:0", "-show_frames", "-read_intervals", "%+#1"])?.0;
             turn = turned(&frame["frames"][0]);
         }
         if let Some(g) = known.grid {
@@ -65,7 +65,6 @@ pub fn probe(path: &Path) -> Result<Media, String> {
         if m.dur == 0.0 {
             m.dur = num(&v["duration"]).unwrap_or(0.0);
         }
-        // these can be one picture or many
         if ["gif", "apng", "webp_anim"].contains(&format) {
             m.still = packets(path, &["-read_intervals", "%+#2"]).len() < 2;
             m.loops = !m.still;

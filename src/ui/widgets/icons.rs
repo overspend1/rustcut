@@ -21,7 +21,6 @@ egui_phosphor::subset! {
 }
 pub use font::regular::*;
 
-/// normal size of an icon
 pub const SIZE: f32 = 16.0;
 
 pub fn add(fonts: &mut FontDefinitions) {

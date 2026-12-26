@@ -1,3 +1,4 @@
+//! Where each clip lands on the canvas, as the numbers the shader gets, and which decoder frame it shows.
 use crate::media::Spec;
 use crate::model::*;
 use crate::render::space::{self, Aff, Eye};
@@ -174,12 +175,10 @@ pub(super) fn place_in(
     let (l, t) = (g(Param::CropL), g(Param::CropT));
     let crop = [l, t, (1.0 - g(Param::CropR)).max(l), (1.0 - g(Param::CropB)).max(t)];
 
-    // the anchor stays where it is, the picture turns and scales around it
     let own = mul(
         moved(canvas.0 * (0.5 + g(Param::X)) + px * natural.0, canvas.1 * (0.5 + g(Param::Y)) + py * natural.1),
         turned(g(Param::Rotation)),
     );
-    // from uv to pixels around the anchor
     let local = [[w, 0.0, -u0 * w], [0.0, h, -v0 * h], [0.0, 0.0, 1.0]];
     let mut u = Uniform {
         origin: [0.0, 0.0, canvas.0, canvas.1],
@@ -220,7 +219,6 @@ pub(super) fn place_in(
         } else {
             all = mul(bend(p, at, w.max(h)), all);
         }
-        // how far it is from its place to just outside the canvas
         let axis = (p.side.vec()[1] != 0.0) as usize;
         let ends = rest.map(|c| c[axis]);
         let (low, high) = (ends.iter().copied().fold(f32::MAX, f32::min), ends.iter().copied().fold(f32::MIN, f32::max));
@@ -246,7 +244,6 @@ pub(super) fn place_in(
         u.put(mul(own, mul(all, local)));
     }
     if let Some((eye, before, flat)) = &deep {
-        // as far in space as it looks on the canvas
         let now = before(by.map(|x| (x / seen) as f64)).of(round).of(*flat);
         match eye.place(&now) {
             Some((m, _)) => u.put(m),
@@ -308,14 +305,13 @@ impl Uniform {
         (self.depth[0], self.depth[1], self.depth[2]) = (m[2][0], m[2][1], m[2][2]);
     }
 
-    /// The same layer showing only letter `n`, moved by its poses. `frame` is the size of the text picture, `font` that of its letters.
+    /// The layer showing only letter `n`, moved by its poses. `frame` is the text picture's size, `font` its letters'.
     pub fn letter(&self, n: usize, [l, t, r, b]: [f32; 4], poses: &[Pose], frame: (f32, f32), font: f32) -> Uniform {
         let mut u = *self;
         // in a flipped text the letter is on the other side
         let turn = |a: f32, b: f32, on: f32| if on > 0.5 { (1.0 - b, 1.0 - a) } else { (a, b) };
         let ((l, r), (t, b)) = (turn(l, r, u.more[2]), turn(t, b, u.more[3]));
         let part = [l, t, r, b];
-        // to pixels of the text picture and back
         let mut all = ONE;
         let at = [(part[0] + part[2]) / 2.0 * frame.0, (part[1] + part[3]) / 2.0 * frame.1];
         for p in poses.iter().filter(|p| **p != Pose::REST) {
@@ -459,7 +455,6 @@ pub(super) fn detail(p: &Project, c: &Clip) -> f32 {
     // nobody knows how far something else moves it, twice as large is still sharp
     let more = if SIZES.into_iter().any(|p| c.drive(p.into()).is_some()) { 2.0 } else { 1.0 };
     let (mut top, mut follow) = (most(c) * more, c.follow);
-    // the ones in front may grow too
     for _ in 0..DEEPEST {
         let Some(f) = follow.filter(|f| f.size) else { break };
         let thing = |l: &Clip| {
@@ -494,7 +489,7 @@ pub fn pick(p: &Project, c: &Clip, m: &Media, canvas: (u32, u32), k: i64, limit:
     let fps = if (m.fps / near.f64() - 1.0).abs() < 0.002 {
         near
     } else {
-        // Such a rate often is the average of one that changes. Smaller steps lose nothing, but neighbours would be the same picture.
+        // such a rate is often the average of one that changes
         let own = m.fps.clamp(1.0, 1000.0);
         let times = if c.between == Between::Repeat { (120.0 / own).ceil() } else { 1.0 };
         Fps { num: (own * times * 1000.0).round() as u32, den: 1000 }

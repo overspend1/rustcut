@@ -106,7 +106,6 @@ fn an_effect_listens_as_soon_as_there_is_something() {
     };
     wait(&mut ed, &|ed| !ed.mixer.gave_up.is_empty());
     wait(&mut ed, &|ed| ed.mixer.looked.is_some());
-    // a recording goes on that track
     crate::export::tests::put(ed.edit(), 1, &f, 0, 90, 0);
     wait(&mut ed, &|ed| !ed.p.tracks[1].effects[0].fx.unlearned());
     clear(&d);

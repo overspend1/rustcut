@@ -145,12 +145,10 @@ impl Make {
         let c = self.clip(from, to, Kind::Media(id));
         Clip { muted: true, opening: Some(Opening { stand: id, pace: 1.0, again: false }), ..c }
     }
-    /// one that fills the canvas
     fn slot(&mut self, from: f64, to: f64) -> Clip {
         let (w, h) = (self.p.w / 3, self.p.h / 3);
         self.shaped(from, to, (w, h))
     }
-    /// puts it at the end of the main track
     fn main(&mut self, c: Clip) {
         self.p.tracks[0].clips.push(c);
     }

@@ -67,7 +67,6 @@ fn look(format: Format, encoder: &'static str) -> Does {
     said
 }
 
-/// the graphics cards of Linux
 fn cards() -> Vec<String> {
     let all = std::fs::read_dir("/dev/dri").into_iter().flatten().flatten().map(|f| f.path().to_string_lossy().into_owned());
     let mut all: Vec<_> = all.filter(|f| f.contains("/renderD")).collect();
@@ -142,7 +141,6 @@ pub fn pixels(encoder: &str) -> &'static str {
     if encoder.starts_with("lib") { "yuv420p" } else { "nv12" }
 }
 
-/// an encoder's name for people
 pub fn encoder_name(encoder: &str) -> &str {
     match encoder.rsplit('_').next().unwrap_or(encoder) {
         "nvenc" => "NVIDIA graphics card",
@@ -164,7 +162,6 @@ pub fn rate_args(encoder: &str, quality: u32, bitrate: Option<u32>) -> Vec<Strin
     match family {
         "nvenc" => add(&["-preset", "p5", "-tune", "hq", "-spatial-aq", "1"]),
         "qsv" => add(&["-preset", "medium"]),
-        // the slowest one took as long as the processor on an RX 6600: the same unit of the card also reads the source
         "amf" => add(&["-quality", "balanced"]),
         "videotoolbox" | "vaapi" => {}
         "libsvtav1" => add(&["-preset", "8"]),
@@ -183,7 +180,7 @@ pub fn rate_args(encoder: &str, quality: u32, bitrate: Option<u32>) -> Vec<Strin
     match family {
         "nvenc" => add(&["-rc", "vbr", "-cq", &cq, "-b:v", "0"]),
         "qsv" => add(&["-global_quality", &cq]),
-        // Its own scale from 1 to 100. On a trailer 30 looked like CRF 38, 66 like 26 and 88 like 14, compared by SSIM
+        // its own scale, 1 to 100, not the CRF of the others
         "videotoolbox" => add(&["-q:v", &scale(35.0, 90.0)]),
         "vaapi" if encoder.starts_with("av1") => add(&["-rc_mode", "CQP", "-global_quality", &scale(200.0, 60.0)]),
         "vaapi" => add(&["-rc_mode", "CQP", "-global_quality", &cq]),
