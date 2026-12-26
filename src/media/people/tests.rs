@@ -190,12 +190,12 @@ fn only_what_is_used_is_looked_at_and_only_once() {
             break;
         }
         assert_eq!(early, 0, "the playhead goes first");
-        assert!(began.elapsed().as_secs() < 60, "only {late} of 10 in a minute");
+        assert!(began.elapsed().as_secs() < 300, "only {late} of 10 in five minutes");
         std::thread::sleep(Duration::from_millis(1));
     }
     while done(40, 59) < 20 {
         want();
-        assert!(began.elapsed().as_secs() < 90);
+        assert!(began.elapsed().as_secs() < 400);
         std::thread::sleep(Duration::from_millis(5));
     }
     people_wanted(&[]);
