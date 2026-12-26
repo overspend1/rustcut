@@ -458,21 +458,30 @@ impl Clip {
 
     /// After its middle went `by` in the picture, and the picture was `was` large, both in canvas heights: put the clip where
     /// everything that was there before is still at the same place of the canvas.
-    // ponytail: right at frame `t`, with keys on size or rotation other frames shift a little when points are added
     fn hold(&mut self, t: f64, was: [f32; 2], by: [f32; 2], wide: f32) {
         let Some(now) = self.shape_at(t, wide).map(|s| s.size()) else { return };
+        let flip = [self.flip_h, self.flip_v].map(|f| if f { -1.0 } else { 1.0 });
+        let moves = |p: Param| self.drive(p.into()).is_some() || self.anim_at(p).is_some_and(|a| !a.keys.is_empty());
+        if self.orient || [Param::Scale, Param::Width, Param::Height, Param::Rotation].into_iter().any(moves) {
+            // It goes on turning and growing around the point it did before, that is right in every frame. Else the anchor
+            // stays in the middle of what is there now.
+            let way = [0, 1].map(|i| by[i] * flip[i]);
+            for (i, p) in [Param::AnchorX, Param::AnchorY].into_iter().enumerate().filter(|(i, _)| now[*i] > 0.0) {
+                bend(self.anim(p), |v| (v * was[i] - 2.0 * way[i]) / now[i]);
+            }
+            bend(self.anim(Param::X), |v| v + way[0] / wide);
+            bend(self.anim(Param::Y), |v| v + way[1]);
+            return;
+        }
         let anchor = [self.get(Param::AnchorX, t) / 2.0, self.get(Param::AnchorY, t) / 2.0];
         let grown = [0, 1].map(|i| anchor[i] * (now[i] - was[i]));
-        let flip = [self.flip_h, self.flip_v].map(|f| if f { -1.0 } else { 1.0 });
         let size = self.scales(t);
         let way = [0, 1].map(|i| (by[i] * flip[i] + grown[i]) * size[i]);
         let (sin, cos) = self.get(Param::Rotation, t).to_radians().sin_cos();
         let way = [way[0] * cos - way[1] * sin - grown[0], way[0] * sin + way[1] * cos - grown[1]];
         for (p, d) in [(Param::X, way[0] / wide), (Param::Y, way[1])] {
             if d.abs() > 1e-7 {
-                let a = self.anim(p);
-                a.v += d;
-                a.keys.iter_mut().for_each(|k| k.v += d);
+                bend(self.anim(p), |v| v + d);
             }
         }
     }
