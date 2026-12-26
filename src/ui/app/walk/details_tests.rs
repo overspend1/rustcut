@@ -81,7 +81,7 @@ fn details_stay_away_where_they_disturb() {
         std::thread::sleep(std::time::Duration::from_millis(10));
         w.frame(vec![]);
     }
-    assert!(w.app.ed.recording());
+    assert!(w.app.ed.recording(), "rustcut says {:?}", w.app.ed.toasts);
     let first = w.clip(0);
     w.click_at(first, PointerButton::Primary);
     w.look("while it records");
