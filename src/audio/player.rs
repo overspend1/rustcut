@@ -305,7 +305,7 @@ impl Player {
         std::mem::swap(&mut s.project, &mut project);
         s.scrub.go(Piece::new(fps, frame, way));
     }
-/// Edits made while playing, and the frames it goes around between, the end not included.
+    /// Edits made while playing, and the frames it goes around between, the end not included.
     pub fn update(&self, project: &Arc<Project>, round: Option<(i64, i64)>) {
         let mut s = self.0.lock().unwrap();
         s.round = round.map(|(a, b)| (project.fps.sample(a), project.fps.sample(b))).filter(|r| r.0 < r.1);

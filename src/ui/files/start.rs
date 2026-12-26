@@ -404,7 +404,7 @@ mod tests {
             assert_eq!((pics.len(), pics[0].w, pics[0].h), (1, 120, 216), "round {round}");
             let middle = &pics[0].data[(108 * 120 + 60) * 4..][..3];
             assert!(middle[0] > 200 && middle[1] < 40, "{middle:?}");
-                assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
+            assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
         }
         // Windows waits until the last ffmpeg has let go of it
         let gone = (0..500).any(|_| std::fs::remove_file(&film).is_ok() || std::thread::sleep(Duration::from_millis(10)) != ());

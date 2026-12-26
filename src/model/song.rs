@@ -55,8 +55,8 @@ impl Project {
         all
     }
 
-/// Play another song in this clip, or the same one from another bar. Beats of the old one stay on the same beats of the new one.
-/// False when one of them has no beats: then only the song is another one.
+    /// Play another song in this clip, or the same one from another bar. Beats of the old one stay on the same beats of the new one.
+    /// False when one of them has no beats: then only the song is another one.
     pub fn change_song(&mut self, id: Id, media: Id, bar: usize) -> Result<bool, String> {
         let m = self.media(media).ok_or(t!("this file is not in the project"))?.clone();
         if !m.audio {
@@ -118,7 +118,7 @@ impl Project {
         Ok(true)
     }
 
-/// Every moment of the timeline goes where `f` says, the clip `but` stays as it is.
+    /// Every moment of the timeline goes where `f` says, the clip `but` stays as it is.
     fn move_moments(&mut self, f: &dyn Fn(i64) -> i64, but: Id) {
         let fps = self.fps;
         let mut again = vec![];

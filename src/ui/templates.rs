@@ -187,7 +187,7 @@ impl Editor {
         });
     }
 
-/// Begin with a template, in the empty project that is open now. Its files go to the videos.
+    /// Begin with a template, in the empty project that is open now. Its files go to the videos.
     pub fn start_with(&mut self, from: From) {
         let (into, gpu) = (videos().join("rustcut templates"), self.renderer.gpu.clone());
         self.spawn_here(move || {

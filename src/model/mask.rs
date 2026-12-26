@@ -491,7 +491,7 @@ impl Mask {
             }
             match a.keys.binary_search_by_key(&t, |k| k.t) {
                 Ok(i) => a.keys[i].v = v,
-                    Err(i) => a.keys.insert(i, Key { t, v, ease: i.checked_sub(1).map_or(Ease::Linear, |i| a.keys[i].ease) }),
+                Err(i) => a.keys.insert(i, Key { t, v, ease: i.checked_sub(1).map_or(Ease::Linear, |i| a.keys[i].ease) }),
             }
         }
     }

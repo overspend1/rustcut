@@ -27,7 +27,7 @@ enum Stage {
 }
 
 struct Frames {
-/// The one handle for writing and reading. Locked, so nobody cleans the file away. Not mapped: it grows while used.
+    /// The one handle for writing and reading. Locked, so nobody cleans the file away. Not mapped: it grows while used.
     file: Option<File>,
     /// where each picture starts, and where the last one ends
     at: Vec<u64>,
