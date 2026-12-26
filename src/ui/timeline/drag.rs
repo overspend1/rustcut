@@ -778,8 +778,7 @@ fn from_outside(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, area: &
     let sound = ["mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "aiff", "aif"].contains(&ext.as_str());
     let kind = if sound { TrackKind::Audio } else { TrackKind::Video };
     let rows = l.rows(&ed.p);
-    let row = row_at(&ed.p, &rows, kind, pos.y);
-    let mut at = (l.frame(pos.x).round() as i64).max(0);
+    let (row, mut at) = ed.p.landing(kind, row_at(&ed.p, &rows, kind, pos.y), (l.frame(pos.x).round() as i64).max(0));
     let track = ed.p.of_kind(kind).get(row).copied();
     if let Some(t) = track.filter(|_| ed.p.magnetic && kind == TrackKind::Video && row == 0) {
         at = ed.p.tracks[t].gap_at(at);
@@ -929,7 +928,10 @@ pub(super) fn from_library(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::
         if material && under_main(&base, &rows, pos.y) {
             return p.place_under(c);
         }
-        let row = row_at(&base, &rows, kind, pos.y).max(lowest);
+        let mut row = row_at(&base, &rows, kind, pos.y).max(lowest);
+        if file.is_some() {
+            (row, c.start) = base.landing(kind, row, c.start);
+        }
         let how = if m.command {
             Landing::Insert
         } else if m.alt {
