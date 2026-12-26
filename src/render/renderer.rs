@@ -139,13 +139,21 @@ struct Stack {
 }
 
 impl Adjust {
-    fn new(u: &Uniform, masks: Vec<MaskNow>, effects: Vec<EffectNow>, look: Look, limit: u32) -> Adjust {
+    fn new(u: &Uniform, masks: Vec<MaskNow>, mut effects: Vec<EffectNow>, look: Look, limit: u32) -> Adjust {
         let (w, h) = (u.origin[2], u.origin[3]);
         let (wide, high) = (u.ax[0].hypot(u.ax[1]), u.ax[2].hypot(u.ax[3]));
         let [x, y] = u.at(0.5, 0.5);
+        if u.ax[1] != 0.0 || u.ax[2] != 0.0 {
+            // the effects lie straight on the canvas, so what they have on the layer goes where the layer puts it
+            let (sin, cos) = u.ax[1].atan2(u.ax[0]).sin_cos();
+            let to = |p: [f32; 2]| {
+                let [a, b] = u.at(p[0] + 0.5, p[1] + 0.5);
+                [(a - x) / wide.max(1e-3), (b - y) / high.max(1e-3)]
+            };
+            effects.iter_mut().for_each(|e| e.turned(sin.atan2(cos).to_degrees(), &to));
+        }
         let scene = Scene {
             rect: [0.0, 0.0, 1.0, 1.0],
-            // ponytail: points and masks of effects do not turn with a turned layer, its own masks do
             all: [(x - wide / 2.0) / w, (y - high / 2.0) / h, (x + wide / 2.0) / w, (y + high / 2.0) / h],
             // a canvas height on the layer
             unit: high,

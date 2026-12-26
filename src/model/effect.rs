@@ -310,6 +310,23 @@ impl EffectNow {
         };
         Some(far)
     }
+    /// The layer it lies on is turned by so many degrees, `to` says where its points go.
+    pub fn turned(&mut self, by: f32, to: &dyn Fn([f32; 2]) -> [f32; 2]) {
+        // the angle of these is how strong they are
+        let strength = ["spin_blur", "twirl"].contains(&self.kind.key);
+        for (v, now) in self.kind.values.iter().zip(&mut self.values) {
+            match v.kind {
+                ValueKind::Point => [now[0], now[1]] = to([now[0], now[1]]),
+                ValueKind::Angle if !strength => now[0] += by,
+                _ => {}
+            }
+        }
+        let (sin, cos) = by.to_radians().sin_cos();
+        for m in &mut self.masks {
+            m.centre = to(m.centre);
+            m.nodes.iter_mut().flatten().for_each(|p| *p = [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos]);
+        }
+    }
     /// how far it draws over the edge, in canvas heights. `solid`: the picture is a full rectangle.
     pub fn room(&self, solid: bool) -> f32 {
         match self.kind.room {
