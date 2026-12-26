@@ -188,6 +188,7 @@ impl Project {
             for c in p.tracks.iter_mut().flat_map(|t| &mut t.clips).filter(|c| !seen.insert(c.id)) {
                 (c.id, p.next_id) = (p.next_id, p.next_id + 1);
             }
+            p.tidy_follow();
         });
         p.unpack();
         // above are the bits the renderer needs
