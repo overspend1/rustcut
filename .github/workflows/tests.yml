@@ -43,4 +43,9 @@ jobs:
           mapfile -t mine < <(awk 'NR % 12 == ${{ matrix.part }}' all.txt)
           echo "${#mine[@]} of $(wc -l < all.txt)"
           [ ${#mine[@]} -gt 20 ]
-          ./tests.exe --exact "${mine[@]}"
+          # some runs stood still for minutes and nobody knew why
+          tools/standstill.sh out.txt > standstill.txt 2>&1 & w=$!
+          code=0; ./tests.exe --exact "${mine[@]}" | tee out.txt || code=$?
+          kill $w 2> /dev/null || true
+          cat standstill.txt
+          exit $code
