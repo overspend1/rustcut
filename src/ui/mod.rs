@@ -1,4 +1,6 @@
 mod actions;
+#[cfg(test)]
+mod agree_tests;
 mod alike;
 mod app;
 mod captions;
