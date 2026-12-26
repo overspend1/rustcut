@@ -239,6 +239,7 @@ impl App {
         prompter::window(ed, &ctx);
         super::record::screen::badge(ed, &ctx);
         speech::show(ed, &ctx);
+        super::templates::show(ed, &ctx);
         trouble::no_ffmpeg(ed, &ctx);
         tutorial::show(ed, &ctx);
 
@@ -307,10 +308,12 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                 ui.set_min_width(220.0);
                 for a in [
                     Action::New,
+                    Action::Templates,
                     Action::Open,
                     Action::Projects,
                     Action::Save,
                     Action::SaveAs,
+                    Action::SaveTemplate,
                     Action::Import,
                     Action::ImportCaptions,
                     Action::Export,
