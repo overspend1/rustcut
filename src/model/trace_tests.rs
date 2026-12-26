@@ -209,7 +209,8 @@ fn it_is_saved_and_damaged_files_do_no_harm() {
     let text = std::fs::read_to_string(&f).unwrap();
     assert!(text.contains("\"version\":6"));
     assert!(text.len() < 200 * 48 + 8000, "{}", text.len());
-    let q = Project::load(&f).unwrap();
+    let (q, lost) = Project::load_and_tell(&f).unwrap();
+    assert!(lost.is_empty(), "{lost:?}");
     assert_eq!((&q.media[0].traces, &q.tracks[0].clips), (&p.media[0].traces, &p.tracks[0].clips));
 
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -223,8 +224,8 @@ fn it_is_saved_and_damaged_files_do_no_harm() {
         let mut v = v.clone();
         *v.pointer_mut(at).unwrap() = bad;
         std::fs::write(&f, v.to_string()).unwrap();
-        let q = Project::load(&f).unwrap();
-        assert!(q.media[0].traces.is_empty(), "{at}");
+        let (q, lost) = Project::load_and_tell(&f).unwrap();
+        assert!(q.media[0].traces.is_empty() && lost.len() == 1, "{at}: {lost:?}");
         assert_eq!(q.live(q.clip(id).unwrap(), 50.0, &|_, _| None).effects.len(), 1);
     }
     let _ = std::fs::remove_dir_all(&d);

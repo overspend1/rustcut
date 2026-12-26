@@ -66,10 +66,18 @@ impl TryFrom<Packed> for Trail {
     }
 }
 
-/// Traces of a file. A damaged one is left out and does not take the project with it.
+/// Traces of a file. A damaged one comes as an empty one, which `tidy_traces` removes: `check_and_tell` has counted it by then.
 pub(super) fn sound_ones<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Trace>, D::Error> {
     let all = Vec::<serde_json::Value>::deserialize(d)?;
-    Ok(all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+    let empty = || Trace {
+        id: 0,
+        name: String::new(),
+        flat: false,
+        smooth: 0.0,
+        hand: BTreeSet::new(),
+        trail: Arc::new(Trail { fps: Fps { num: 1, den: 1 }, first: 0, spots: vec![] }),
+    };
+    Ok(all.into_iter().map(|v| serde_json::from_value(v).unwrap_or_else(|_| empty())).collect())
 }
 
 /// A thing in a file that somebody marked, with a name.
