@@ -7,7 +7,9 @@ use crate::ui::workspace::Panel;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape, pos2};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod details_tests;
 mod tutorial_tests;
+mod typing_tests;
 
 struct Walk {
     app: App,

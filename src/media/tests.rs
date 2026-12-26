@@ -947,7 +947,7 @@ fn an_ffmpeg_that_dies_is_not_the_end_of_the_file() {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
-        let mut s = Stream::open(Spec { w: 640, h: 360, ..spec(&m, Fps { num: 30, den: 1 }) }, 0, 0, 1, true);
+        let mut s = Stream::open(Spec { w: 640, h: 360, ..spec(&m, Fps { num: 30, den: 1 }) }, 0, 0, 1, true, false);
         let right = (0..1800).take_while(|k| s.get(*k, true, |_, _| {}).1).count();
         on.store(false, std::sync::atomic::Ordering::Relaxed);
         assert!(right < 1800, "the last picture stood still, and nobody said so");
@@ -963,11 +963,11 @@ fn an_ffmpeg_that_dies_is_not_the_end_of_the_file() {
 #[test]
 fn a_failed_look_into_a_file_is_not_remembered() {
     let d = dir("nolook");
-    let f = d.join("a.ts");
-    make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=1", "-pix_fmt", "yuv420p"], &f);
+    let f = d.join("late.mkv");
+    make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=1", "-pix_fmt", "yuv420p", "-output_ts_offset", "3"], &f);
     // what is left when ffprobe did not start
     assert_eq!(super::inside::note(&f, &serde_json::Value::Null).start, 0.0);
-    assert!(inside(&f).start > 1.0);
+    assert!((inside(&f).start - 3.0).abs() < 0.1);
     clear(&d);
 }
 

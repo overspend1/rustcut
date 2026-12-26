@@ -467,7 +467,7 @@ fn button(ed: &mut Editor, ui: &mut Ui, running: &Option<Now>) {
         if ed.filming() { ed.film_act(true) } else { ed.film_start() }
     }
     for (_, e) in running.iter().flat_map(|s| &s.trouble) {
-        ui.add(egui::Label::new(RichText::new(tf!("{e} The rest goes on.")).color(theme::BAD)).wrap());
+        ui.add(egui::Label::new(RichText::new(tf!("{e}\nThe rest goes on.")).color(theme::BAD)).wrap());
     }
     let line = match running {
         _ if key.is_empty() => t!("Set a key for \"Record the screen\" in the settings, it stops the recording from every program.").into(),

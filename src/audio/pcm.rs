@@ -137,7 +137,7 @@ pub fn decode(path: &Path, how: Heard, channels: u8, repairs: &[Repair]) -> Resu
     }
     cached((path, &[of]), how, channels, |part, count| {
         // the clock of the file, not of this sound, which may start later than the picture
-        let mut af = format!("asetpts=PTS-({:.6})/TB,aresample=48000:async=1:first_pts=0:rematrix_maxval=1", inside(path).start);
+        let mut af = format!("asetpts=PTS-({:.6})/TB,aresample=48000:async=1:first_pts=0:rematrix_maxval=1", inside(path).video);
         if channels == 1 {
             // ffmpeg would make it 3 dB quieter on its way to two speakers
             af += ",pan=stereo|c0=c0|c1=c0";

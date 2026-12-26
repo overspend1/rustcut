@@ -68,7 +68,7 @@ fn read(file: &Path) -> Result<(Work, Vec<String>), (Option<PathBuf>, String)> {
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
     let path = v["path"].as_str().map(PathBuf::from);
     let newer = v["project"]["version"].as_u64().is_some_and(|n| n > VERSION as u64);
-    let why = if newer { t!("this project was made with a newer rustcut") } else { t!("it is damaged") };
+    let why = if newer { t!("it needs a newer rustcut") } else { t!("it is damaged") };
     let work = serde_json::from_slice::<Work>(&bytes).ok();
     let checked = |mut w: Work| Arc::make_mut(&mut w.project).check_and_tell().ok().map(|told| (w, told));
     work.and_then(checked).ok_or((path, why.into()))

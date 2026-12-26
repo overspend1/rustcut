@@ -104,7 +104,7 @@ impl Session {
 /// What writes the pictures, the first one that works here. Finding out takes a second or more, once.
 pub fn encoder() -> &'static str {
     static BEST: OnceLock<&str> = OnceLock::new();
-    BEST.get_or_init(|| working(Format::H264).first().copied().unwrap_or("libx264"))
+    BEST.get_or_init(|| working(Format::H264).into_iter().find(|e| !e.ends_with("_vaapi")).unwrap_or("libx264"))
 }
 
 /// how a picture is recorded, in a quality that survives being edited
@@ -243,9 +243,11 @@ fn record(
         // the others go on, half of it is better than nothing
         sounds.iter_mut().for_each(|(role, s)| s.trouble().into_iter().for_each(|e| lost(*role, e)));
         for (role, f) in films.iter().filter(|f| f.1.over()) {
-            let e = match role {
-                Role::Webcam => tf!("The picture of the webcam has stopped: {}", f.said()),
-                _ => tf!("The picture of the screen has stopped: {}", f.said()),
+            let e = match (role, f.said()) {
+                (Role::Webcam, why) if why.is_empty() => t!("The picture of the webcam has stopped.").into(),
+                (Role::Webcam, why) => tf!("The picture of the webcam has stopped: {why}"),
+                (_, why) if why.is_empty() => t!("The picture of the screen has stopped.").into(),
+                (_, why) => tf!("The picture of the screen has stopped: {why}"),
             };
             lost(*role, e);
         }

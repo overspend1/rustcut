@@ -49,10 +49,14 @@ impl Format {
     pub fn encoders(self) -> &'static [&'static str] {
         // hardware first, the last one runs on any processor
         const APPLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        const LINUX: bool = cfg!(target_os = "linux");
         match self {
             Format::H264 if APPLE => &["h264_videotoolbox", "libx264"],
             Format::Hevc if APPLE => &["hevc_videotoolbox", "libx265"],
             Format::Av1 if APPLE => &["libsvtav1"],
+            Format::H264 if LINUX => &["h264_nvenc", "h264_amf", "h264_qsv", "h264_vaapi", "libx264"],
+            Format::Hevc if LINUX => &["hevc_nvenc", "hevc_amf", "hevc_qsv", "hevc_vaapi", "libx265"],
+            Format::Av1 if LINUX => &["av1_nvenc", "av1_amf", "av1_qsv", "av1_vaapi", "libsvtav1"],
             Format::H264 => &["h264_nvenc", "h264_amf", "h264_qsv", "libx264"],
             Format::Hevc => &["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265"],
             Format::Av1 => &["av1_nvenc", "av1_amf", "av1_qsv", "libsvtav1"],

@@ -1,6 +1,8 @@
 use crate::audio::{Bank, Mixer, matched};
 use crate::export::*;
-use crate::media::{camera_progress, camera_way, ffmpeg, input, no_start, people_finish, people_going, people_open, people_ready};
+use crate::media::{
+    camera_progress, camera_way, ffmpeg, free_memory, input, no_start, people_finish, people_going, people_open, people_ready,
+};
 use crate::model::*;
 use crate::render::{Gpu, Renderer, footage_in, people_in};
 use std::collections::VecDeque;
@@ -337,19 +339,29 @@ fn work(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Progres
     if !chapters.is_empty() {
         c.args(["-map_chapters", if has_sound { "2" } else { "1" }]); // after the last input
     }
+    let mut lean = false;
     match set.format {
         Format::H264 | Format::Hevc | Format::Av1 => {
             let enc = if set.encoder.is_empty() {
-                working(set.format)
-                    .first()
-                    .ok_or(t!("no encoder for this format works on this computer, choose another format"))?
-                    .to_string()
+                let good = working(set.format);
+                let first = good.first().ok_or(t!("no encoder for this format works on this computer, choose another format"))?;
+                if let Some(bad) = first.starts_with("lib").then(|| wrong(set.format)).flatten() {
+                    let name = t!(encoder_name(bad));
+                    prog.note(tf!(
+                        "The encoder of the {name} gets colours or pictures wrong, so the processor made this video. It is slower."
+                    ));
+                }
+                first.to_string()
             } else {
                 set.encoder.clone()
             };
             *prog.encoder.lock().unwrap() = enc.clone();
             c.args(["-c:v", &enc]).args(rate_args(&enc, set.quality, set.bitrate));
-            c.args(["-pix_fmt", pixels(&enc)]);
+            lean = short_of_memory(&enc, (w, h), free_memory());
+            if lean {
+                c.args(lean_args(&enc));
+            }
+            c.args(feed(&enc));
             c.args(["-g", &((set.fps.f64() * 2.0).round() as u32).to_string()]);
             c.args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
             if set.format == Format::Hevc && !mkv {
@@ -404,9 +416,10 @@ fn work(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Progres
         let mut r = Renderer::new(gpu.clone());
         r.sound = bank.clone();
         r.clear = clear;
+        r.pool.lean = lean;
         std::thread::scope(|s| {
             // draw, read back and write overlap: three frames are on the way at any time
-            let (tx, rx) = sync_channel::<Vec<u8>>(4);
+            let (tx, rx) = sync_channel::<Vec<u8>>(if lean { 1 } else { 4 });
             let writer = s.spawn(move || {
                 for mut f in rx {
                     if clear {

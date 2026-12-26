@@ -54,7 +54,7 @@ fn a_draft_that_can_not_be_opened_is_shown_all_the_same() {
     let name = |l: &Lost| l.work.path.as_deref() == Some(film);
     assert_eq!(all.iter().map(name).collect::<Vec<_>>(), [true, true, true, false]);
     let words: Vec<_> = all.iter().map(|l| l.trouble.clone().unwrap_or_default()).collect();
-    assert_eq!(words, ["", "it is damaged", "this project was made with a newer rustcut", "it is damaged"]);
+    assert_eq!(words, ["", "it is damaged", "it needs a newer rustcut", "it is damaged"]);
     drop(all);
     crate::media::tests::clear(&d);
 }

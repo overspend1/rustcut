@@ -10,10 +10,12 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum Action {
     New,
+    Templates,
     Open,
     Projects,
     Save,
     SaveAs,
+    SaveTemplate,
     Import,
     ImportCaptions,
     Export,
@@ -144,10 +146,12 @@ impl Action {
         use Action::*;
         &[
             New,
+            Templates,
             Open,
             Projects,
             Save,
             SaveAs,
+            SaveTemplate,
             Import,
             ImportCaptions,
             Export,
@@ -282,6 +286,8 @@ impl Action {
     pub fn info(self) -> (&'static str, &'static str) {
         match self {
             Action::New => ("New project", "Ctrl+N"),
+            Action::Templates => ("New from a template", ""),
+            Action::SaveTemplate => ("Save as a template", ""),
             Action::Open => ("Open project", "Ctrl+O"),
             Action::Projects => ("All projects", "Ctrl+Shift+O"),
             Action::Save => ("Save", "Ctrl+S"),
@@ -473,6 +479,7 @@ impl Action {
             Action::ShowTones => "spectrogram spectral",
             Action::ShowLoudness => "lufs meter",
             Action::ShowHistory => "undo list",
+            Action::Templates | Action::SaveTemplate => "capcut preset slots placeholder reuse",
             Action::FillRoom => "room tone",
             Action::CopyCredits => "freesound attribution licence author description",
             Action::ShowPrompter => "script",
@@ -490,6 +497,8 @@ impl Editor {
         let second = self.p.fps.f64().round() as i64;
         match a {
             Action::New => self.new_project(),
+            Action::Templates => self.show_templates(),
+            Action::SaveTemplate => self.save_template(),
             Action::Open => self.ask(Ask::Open),
             Action::Projects => self.all_projects(),
             Action::Save => self.save(),
@@ -527,6 +536,7 @@ impl Editor {
             // the same key closes menus, that is enough for one press
             Action::Deselect if eframe::egui::Popup::is_any_open(&self.ctx) => {}
             Action::Deselect if self.alike_close() => {}
+            Action::Deselect if self.typing.take().is_some() => {}
             Action::Deselect if self.files.start.open => self.leave_start(),
             Action::Deselect if self.cropping => self.cropping = false,
             Action::Deselect => {

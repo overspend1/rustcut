@@ -58,7 +58,8 @@ How the common jobs are done here. If a recipe is wrong, fix the recipe too.
 | does a `Media` have a file | not when `m.is_line()`: no path to open, to probe or to look for |
 | small pictures of a file or a timeline | `ed.strip_of(media)` |
 | the small picture of a clip at one moment | `ed.tiles(clip)`, then `at(from, to, ..)`: the exact one once it is made, never one from outside of the clip when there is another |
-| another file in a clip | `Project::replace` |
+| another file in a clip | `Project::replace`, in a slot of a template `Project::fill`, which keeps the length |
+| another song with everything on its beats | `Project::change_song` |
 | how strong a sound is at a moment, 0 to 1 | `bank.level(project, Hear, Tones, smooth, frame, wait)`, all tones: `levels`, the wave: `wave` |
 | when something is hit in a part of the sound | `bank.ask(project, Ask::Hit(Hear, Tones, dB), frame, wait)`: how long ago, how strong. All around a frame: `hits_around`. The part where hits stand out most: `stands_out` |
 | the sound a clip plays | `bank.sound(project, media, clip, wait)`, with its speed and repairs. A whole file: `bank.get(project, media, Heard::plain())` |
@@ -233,6 +234,10 @@ One entry in `SHAPE_PRESETS` (model/shape.rs): a form, its size, what differs fr
 - The look (`SHAPES`) and the outline are found under the id `SHAPE`: `Slot::Effect(SHAPE, ..)`, `Slot::Mask((SHAPE, 1), ..)`. After changing the points call `clip.settle_outline`, it keeps everything else where it is.
 - Emoji: `tools/emoji.sh` gets a new font and makes the list. A layout is one entry in `LAYOUTS` (ui/layouts.rs).
 
+## A new template
+
+One entry in `READY` (template/ready.rs): a song as a list of bars, and a function that puts clips on it, in beats. `m.main` for the main track, `m.over` for everything above it, `m.slot` is a place for a picture, `m.text(.., &sample("Words"), ..)` a text to change. `cargo test sheet_of_ready -- --ignored`, `ONLY=trailer` one, writes its pictures and its song into `shots/`. A name in the table needs a translation, so do the words.
+
 ## A new camera move, light or scene in space
 
 One entry in `SPACE_PRESETS` (model/space.rs). A camera move is a list of values with where they begin and end. `cargo test space_cards -- --ignored` draws every card large into `shots/`, at three moments, `ONLY=floor` some of them. A new value of a camera or a light goes into `STAGES`, sliders, keys and saving come by themselves, render/space.rs (`eye`) or renderer/deep.rs (`lamps`) reads it.
@@ -272,6 +277,7 @@ A field in ui/settings/mod.rs with a default, a `row` in window.rs with words pe
 - `media::tests::dir("name")` gives a folder, `make(args, out)` runs ffmpeg, `counter(fps, n)` is a video whose grey tells its frame number: `16 + 2 * n`.
 - `export::tests::put` places a file on a track, `go` exports a project.
 - A strange file from a user, or a new thing one can do to a clip: a `Recipe` or a `changed(..)` in `src/ui/agree_tests.rs`. Player, small copy, small pictures, wave, scopes, export and saved picture then have to agree about it.
+- The build machine has ffmpeg 6.1, rustcut ships 9.1, and they read some files differently. For anything about files run it with both, the shipped one with `PATH=~/rustcut/ffmpeg-small-linux/bin:$PATH`.
 - `render/tests.rs` draws a frame and compares pixels, `audio/tests.rs` has a `Studio` with computed tones and `level()`.
 - Prefer a number that must come out over "it does not crash". Make the test fail once on purpose.
 - On the build machine `cargo` waits in line with everybody else (tools/queue/cargo), also behind `timeout`. The time it waits counts for the `timeout`.

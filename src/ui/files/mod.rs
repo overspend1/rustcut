@@ -30,6 +30,8 @@ pub(in crate::ui) enum Then {
     /// the page with the last projects
     Start,
     Open(PathBuf),
+    /// a new project out of this template
+    Template(crate::ui::templates::From),
     Quit,
 }
 
@@ -147,6 +149,10 @@ fn named(folder: &Path, name: &str) -> Result<PathBuf, String> {
 impl Editor {
     pub fn new_project(&mut self) {
         self.leave_for(Then::New);
+    }
+
+    pub fn use_template(&mut self, from: crate::ui::templates::From) {
+        self.leave_for(Then::Template(from));
     }
 
     /// away from this project, to the page with the last ones
@@ -378,6 +384,10 @@ impl Editor {
     fn go(&mut self, then: Then) {
         let forget = |ed: &Editor| ed.files.saver.iter().for_each(|s| if ed.apart() { s.leave() } else { s.forget() });
         match then {
+            Then::Template(from) => {
+                self.go(Then::New);
+                self.start_with(from);
+            }
             Then::New | Then::Start | Then::Tutorial => {
                 let back = self.path.clone().or(self.tutorial.tour.as_ref().and_then(|t| t.back()));
                 forget(self);

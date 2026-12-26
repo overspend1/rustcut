@@ -4,6 +4,14 @@ New ones go on top of their section. If you want to change one, bring a reason t
 
 ## Product
 
+- **A template is a project with slots,** and a project made from one is a project like any other. (Owner, December 2026) A slot is a mark on a clip (`Clip::opening`), so splitting, undo and saving know nothing new. In an empty one stands a picture with its number.
+- **What the maker showed in a slot does not go along,** nor names, recognised words, unused files and timelines. What is seen or heard besides the slots does, and the window lists it and warns about music.
+- **The file of a template is a tar without anything special in it.** Everybody can look inside, it needs no library, and a reader that knows only our own names can refuse everything else: links, folders, paths, sizes that lie.
+- **Fonts are not packed,** most licences forbid passing them on. The panel names those that are missing.
+- **A file covers the place of the one before it,** whatever its shape is, and the frame that is seen can be pulled. A short one plays slower, down to half, and below that it begins again. Never black, never a shorter clip.
+- **With another song the cuts stay on their beats,** counted from the first bar. A song of twice or half the tempo is counted in twos, or the video would get twice as long. Pictures get longer or shorter, short sounds only begin at another time.
+- **Our own templates are code and not files:** a list of clips in beats, over music that is computed. So their texts are in the language of the window, nothing in them belongs to anybody else, and the download does not grow. Each is made into an ordinary template when it is seen for the first time.
+- **Projects with slots are version 9.**
 - **Easy first, deep behind it.** The owner loves CapCut for being easy, and wants the strengths of all big editors united. Never leave power out, fold it away. (UI.md)
 - **CapCut's keys are the defaults,** presets exist for the others.
 - **Show the thing, numbers second.** The first details panel was a list of sliders and switches, and was rejected as "bunch of slides and toggles". Prefer a picture one can grab: a canvas, a waveform, a curve.
@@ -57,7 +65,7 @@ New ones go on top of their section. If you want to change one, bring a reason t
 - **A + shows what it did.** A transition plays once and the playhead rests just before it, so play shows it again. An effect or look on a clip that is not at the playhead takes the playhead there.
 - **Removing a timeline that nothing uses asks nothing,** it says that undo brings it back. Questions are for what can not be undone.
 - **A tutorial at the very first start,** in the real window and not as a wizard. (Owner, December 2026) Two testers who had never edited a video got lost at the first screen. "First" is: there is no file with settings. So whoever updates never sees it by itself.
-- **Its example is a film of 200 kB and a tune of 125 kB inside of the program,** both made by rustcut itself (`tools/example.sh`). Materials in a compound clip would have needed no file, but a double click on one goes inside, and a new person meets something there that no video of their own ever does.
+- **Its example is a film of 200 kB and a tune of 90 kB inside of the program,** both made by rustcut itself (`tools/example.sh`). Materials in a compound clip would have needed no file, but a double click on one goes inside, and a new person meets something there that no video of their own ever does.
 - **The example belongs to nobody:** it is no draft, is not saved by itself and goes without a question, until somebody keeps it or puts a file of their own into it. Its two files stay in the folder of the settings, a project that was kept needs them.
 - **A step looks at the project and not at the way it was done,** key, menu or button. Going back puts the project back as the step found it, as a change that can be undone. Skipping the cuts makes them, or the next steps would have nothing to do.
 - **The start page lies over an empty project,** which is why nothing about it can stand in the way: a dropped file, a key or a menu goes to that project, and with the first change the page is gone. Somebody without projects never sees it.

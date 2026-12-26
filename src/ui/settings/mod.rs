@@ -160,12 +160,9 @@ impl Default for Settings {
 }
 
 pub fn config_dir() -> PathBuf {
-    if cfg!(test) {
-        // not those of whoever runs the tests
-        let dir = std::env::temp_dir().join("rustcut-test");
-        let _ = std::fs::create_dir_all(&dir);
-        return dir;
-    }
+    #[cfg(test)]
+    return tests::own_dir();
+    #[cfg(not(test))]
     crate::media::our_dir("APPDATA", "Library/Application Support", ("XDG_CONFIG_HOME", ".config"))
 }
 
