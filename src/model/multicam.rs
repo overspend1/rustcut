@@ -197,6 +197,17 @@ impl Project {
         Ok(id)
     }
 
+    /// The clips of these files, when each lies on the open timeline exactly once and whole, as after an import. Else none.
+    pub fn untouched(&self, files: &BTreeSet<Id>) -> BTreeSet<Id> {
+        let clips = || self.tracks.iter().filter(|t| !t.lock).flat_map(|t| &t.clips);
+        let whole = |c: &Clip| self.media_of(c).is_some_and(|m| c.src_in == 0.0 && c.len >= (m.dur * self.fps.f64()) as i64 - 1);
+        let one = |f: &Id| {
+            let mut own = clips().filter(|c| c.media() == Some(*f));
+            own.next().filter(|c| whole(c) && own.next().is_none()).map(|c| c.id)
+        };
+        files.iter().map(one).collect::<Option<_>>().unwrap_or_default()
+    }
+
     /// Put a new multicam clip where these clips were, they are in it now.
     pub fn multicam_instead(&mut self, media: Id, ids: &BTreeSet<Id>) -> Option<Id> {
         let ids: BTreeSet<Id> = ids.iter().filter(|id| self.edit(**id).is_some()).copied().collect();

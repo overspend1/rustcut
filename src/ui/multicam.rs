@@ -183,7 +183,10 @@ impl Editor {
         let Some(mut make) = self.multicam.make.take() else { return };
         make.busy = None;
         let mut p = (*self.p).clone();
-        let clips: BTreeSet<Id> = make.clips.iter().copied().filter(|id| p.clip(*id).is_some()).collect();
+        let mut clips: BTreeSet<Id> = make.clips.iter().copied().filter(|id| p.clip(*id).is_some()).collect();
+        if clips.is_empty() {
+            clips = p.untouched(&found.iter().filter(|f| f.1.is_ok()).map(|f| f.0).collect());
+        }
         let mut shots = vec![];
         for (id, f) in &found {
             let row = make.files.iter_mut().find(|r| r.0 == *id);

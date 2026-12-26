@@ -340,6 +340,12 @@ fn a_multicam_clip_shows_the_chosen_camera() {
     for (f, want) in [(0, red), (19, red), (20, blue), (39, blue), (40, green), (89, green)] {
         assert_eq!(middle(&s.shot(&p, f)), want, "frame {f}");
     }
+    let film = crate::export::tests::go(&p, &d.join("film.mp4"), |_| {}).unwrap();
+    let pixels = crate::export::tests::decode(&film, &["-vf", "scale=16:16", "-f", "rawvideo", "-pix_fmt", "rgb24"]);
+    for (f, want) in [(0, red), (19, red), (20, blue), (39, blue), (40, green), (89, green)] {
+        let at = f * 16 * 16 * 3 + (8 * 16 + 8) * 3;
+        assert_eq!([0, 1, 2].map(|i| pixels[at + i] > 128), want, "frame {f} of the export");
+    }
     p.clip_mut(c).unwrap().anim(Param::X).v = 0.6;
     assert_eq!(middle(&s.shot(&p, 50)), [false; 3]);
     p.clip_mut(c).unwrap().params.clear();

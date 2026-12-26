@@ -275,6 +275,11 @@ fn it_takes_the_place_of_the_clips_it_is_made_of() {
         let c = p.clip_from(104, 0).unwrap().1;
         ids.push(c.id);
         p.tracks[1].clips.push(c);
+        let files = [100, 101, 103, 104].into();
+        assert_eq!(p.untouched(&files), ids.iter().copied().collect());
+        let mut cut = p.clone();
+        cut.split(ids[0], 200);
+        assert!(cut.untouched(&files).is_empty() && p.untouched(&[100, 102].into()).is_empty());
         let all = shots(&mut p, &[WHEN[0], WHEN[1], WHEN[3], WHEN[4]]);
         let m = p.make_multicam(&all).unwrap();
         let before = p.clone();
