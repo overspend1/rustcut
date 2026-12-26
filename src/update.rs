@@ -297,8 +297,8 @@ fn curl(most: u64) -> Command {
     }
     // tests have their files here, and a small server
     let only = if cfg!(debug_assertions) { "=https,http,file" } else { "=https" };
-    // slow is fine, standing still is not
-    c.args(["-fsS", "-g", "--proto", only, "--connect-timeout", "20", "--speed-limit", "200", "--speed-time", "60"]);
+    // -q counts only as the first one: without it a .curlrc on this computer has a say. Slow is fine, standing still is not
+    c.args(["-q", "-fsS", "-g", "--proto", only, "--connect-timeout", "20", "--speed-limit", "200", "--speed-time", "60"]);
     c.arg("--max-filesize").arg(most.to_string()).args(["-A", "rustcut"]);
     c
 }

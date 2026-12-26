@@ -160,7 +160,7 @@ impl Clip {
         let ends = if self.reverse { [n - 1, 0] } else { [0, n - 1] };
         let key = |t, k, ease| Key { t, v: (k as f64 * step) as f32, ease };
         let round = |at: i64| [key(at, ends[0], Ease::Linear), key(at + n - 1, ends[1], Ease::Hold)];
-        let keys = (0..self.len).step_by(n as usize).flat_map(round).collect();
+        let keys = (0..self.len.min(pace::LONGEST_LOOK)).step_by(n as usize).flat_map(round).collect();
         self.params.insert(Param::Time, Anim { v: 0.0, keys, after: After::Hold });
         (self.speed, self.reverse, h.again) = (1.0, false, true);
     }

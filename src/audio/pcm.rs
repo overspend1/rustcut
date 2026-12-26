@@ -200,7 +200,7 @@ static GROWING: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(vec![]);
 /// An error when the disk would be full after this file and those that are being made beside it: whatever else runs on this
 /// computer needs some of it too.
 fn room_for(part: &Path, secs: f64, channels: usize) -> Result<(), String> {
-    let needs = (secs * SR as f64) as u64 * 4 * channels as u64;
+    let needs = ((secs * SR as f64) as u64).saturating_mul(4 * channels as u64);
     let mut growing = GROWING.lock().unwrap();
     if !fits(free_space(&cache_dir()).unwrap_or(u64::MAX), needs, &growing) {
         return Err(tf!("the disk has too little room left, this sound takes {} MB", needs.div_ceil(1 << 20)));
@@ -211,7 +211,7 @@ fn room_for(part: &Path, secs: f64, channels: usize) -> Result<(), String> {
 fn fits(free: u64, needs: u64, growing: &[(PathBuf, u64)]) -> bool {
     const SPARE: u64 = 300 << 20;
     let still = |(part, all): &(PathBuf, u64)| all.saturating_sub(part.metadata().map_or(0, |m| m.len()));
-    free >= needs + SPARE + growing.iter().map(still).sum::<u64>()
+    growing.iter().map(still).fold(needs.saturating_add(SPARE), u64::saturating_add) <= free
 }
 
 /// when a file was made and how long it is

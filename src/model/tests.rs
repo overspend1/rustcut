@@ -2917,6 +2917,44 @@ fn a_number_that_is_none_does_not_lock_the_project() {
 }
 
 #[test]
+fn a_project_that_opens_can_be_opened_again_after_a_save() {
+    let (p, ids) = setup();
+    for id in [FAR as Id - 1, FAR as Id / 2, FAR as Id / 2 - 1] {
+        let mut p = p.clone();
+        p.clip_mut(ids[0]).unwrap().id = id;
+        if p.check().is_ok() {
+            assert!(id < FAR as Id / 2);
+            p.id();
+            assert_eq!(p.check(), Ok(()));
+        }
+    }
+    let mut p = Project { next_id: FAR as Id - 1, ..p };
+    p.check().unwrap();
+    assert!(p.next_id < 1000 && p.next_id > ids.iter().copied().max().unwrap(), "{}", p.next_id);
+}
+
+#[test]
+fn a_place_in_a_template_that_never_ends_takes_a_file() {
+    let (mut p, ids) = setup();
+    p.media[0] = Media { dur: 5.0, video: true, still: false, loops: false, ..p.media[0].clone() };
+    let file = p.media[0].id;
+    let c = p.clip_mut(ids[0]).unwrap();
+    (c.len, c.opening) = (FAR / 2, Some(Opening { pace: 1.0, ..Default::default() }));
+    p.fill(ids[0], file).unwrap();
+    let keys = p.clip(ids[0]).unwrap().params[&Param::Time].keys.len();
+    assert!((2..2_000_000).contains(&keys), "{keys}");
+}
+
+#[test]
+fn a_point_of_a_curve_stays_between_its_neighbours() {
+    let at = |xs: [f64; 3], to| beside(&xs.map(|x| (x, 1.0, Ease::Linear)).to_vec(), 1, to);
+    assert_eq!((at([0.0, 0.5, 1.0], 0.7), at([0.0, 0.5, 1.0], 3.0), at([0.0, 0.5, 1.0], -3.0)), (0.7, 0.995, 0.005));
+    for to in [-1.0, 0.402, 2.0] {
+        assert!((at([0.4, 0.402, 0.404], to) - 0.402).abs() < 1e-9);
+    }
+}
+
+#[test]
 fn colours_of_a_file_are_ones_we_know() {
     let mut p = Project::default();
     for (said, is) in [("bt709", "bt709"), ("bt601", "bt601"), ("bt2020", "bt2020"), ("", ""), ("ycgco", "bt709")] {

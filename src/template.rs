@@ -128,8 +128,13 @@ enum What {
     File(PathBuf),
 }
 
+/// what it is called until it is whole
+pub fn part_of(to: &Path) -> PathBuf {
+    to.with_extension(format!("{}.part", std::process::id()))
+}
+
 fn write(to: &Path, all: &[(String, What)]) -> Result<(), String> {
-    let part = to.with_extension("part");
+    let part = part_of(to);
     let bad = |e: std::io::Error| tf!("could not save {}: {}", to.display(), plain(&e));
     let make = || {
         let mut out = File::create(&part).map_err(bad)?;

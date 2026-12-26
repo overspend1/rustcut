@@ -7245,6 +7245,9 @@ msgstr "Искать"
 msgid "Look"
 msgstr "Вид"
 
+msgid "Another project is open now, so nothing was done with the file you chose"
+msgstr "Сейчас открыт другой проект, поэтому выбранный файл не использован"
+
 msgid "None of them are in this folder"
 msgstr "В этой папке их нет"
 

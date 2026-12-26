@@ -29,6 +29,13 @@ pub struct Ramp {
 /// a speed curve without a clip: where, from 0 to 1, how fast, and the way to the next point
 pub type Bend = Vec<(f64, f64, Ease)>;
 
+/// Where point `i` of a curve goes when it is pulled to `to`: it stays between its neighbours, in the middle when they are close.
+pub fn beside(b: &Bend, i: usize, to: f64) -> f64 {
+    let (from, end) = (b[i - 1].0, b[i + 1].0);
+    let gap = 0.005f64.min((end - from) / 2.0);
+    to.max(from + gap).min(end - gap)
+}
+
 /// what is shown when a moment of the source lies between two of its frames
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Between {

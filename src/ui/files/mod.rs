@@ -115,7 +115,7 @@ pub fn videos() -> PathBuf {
 pub fn name_trouble(name: &str) -> Option<&'static str> {
     // names of devices since 1981, still with any ending
     let first = name.split('.').next().unwrap_or("").trim().to_uppercase();
-    let port = |p: &str| first.strip_prefix(p).is_some_and(|n| n.len() == 1 && ('1'..='9').contains(&n.chars().next().unwrap()));
+    let port = |p: &str| first.strip_prefix(p).is_some_and(|n| n.chars().count() == 1 && n.contains(|c| "123456789¹²³".contains(c)));
     if name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
         Some("A name can not contain / \\ : * ? \" < > |")
     } else if name.chars().any(|c| c.is_control()) {

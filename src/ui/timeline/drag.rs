@@ -687,7 +687,7 @@ fn step(ed: &mut Editor, v: &mut View, l: &Lanes, drag: &Drag, pos: Pos2, m: Mod
             // up and down is what is wanted most, so sideways needs a clear move
             if i > 0 && i + 1 < bend.len() && (pos.x - drag.from.x).abs() > 6.0 {
                 let to = bend[i].0 + share(&base, l, c, pos.x) - share(&base, l, c, drag.from.x);
-                bend[i].0 = to.clamp(bend[i - 1].0 + 0.005, bend[i + 1].0 - 0.005);
+                bend[i].0 = beside(&bend, i, to);
             }
             set_bend(ed, *id, &bend);
             let secs = ed.p.clip(*id).map_or(0.0, |c| ed.p.fps.secs(c.len));

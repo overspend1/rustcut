@@ -272,6 +272,8 @@ struct Clock {
     early: Vec<f64>,
     /// the same now. It follows slowly, blocks come in lumps
     now: Option<f64>,
+    /// seconds that were thrown away one after the other
+    lost: f64,
 }
 
 impl Clock {
@@ -292,8 +294,16 @@ impl Clock {
             return (((off - now) * rate) as usize, 0);
         }
         if off - now < -Self::HOLE {
-            return (0, len);
+            self.lost += len as f64 / rate;
+            if self.lost < 1.0 {
+                return (0, len);
+            }
+            // No card sends that much too much: somebody set the clock back. From here on it is right again
+            self.zero = when - count as f64 / rate - now;
+            self.lost = 0.0;
+            return (0, 0);
         }
+        self.lost = 0.0;
         // cards are off by up to 200 in a million, so the correction per block is capped
         let most = 0.0005 * len as f64 / rate;
         self.now = Some(now + (off - now).clamp(-most, most));
@@ -497,7 +507,7 @@ impl Tape {
         let mut t = self.lock();
         (t.behind, t.hole, t.slow) = (waiting, 0, false);
         (t.file, t.count, t.top, t.marks) = (Some(tx), 0, [0.0; 2], Marks::default());
-        t.clock = zero.map(|zero| Clock { zero, early: vec![], now: None });
+        t.clock = zero.map(|zero| Clock { zero, early: vec![], now: None, lost: 0.0 });
         drop(t);
         Ok(Recording { path, tape: self.clone(), done, trouble: None })
     }
@@ -790,7 +800,7 @@ pub(super) mod tests {
     fn sound_stays_with_the_pictures_for_hours() {
         for ppm in [80.0, -150.0, 0.0] {
             let (rate, real) = (48000u32, 48000.0 * (1.0 + ppm / 1e6));
-            let mut c = Clock { zero: 1000.0, early: vec![], now: None };
+            let mut c = Clock { zero: 1000.0, early: vec![], now: None, lost: 0.0 };
             let (mut count, mut seen, mut heard) = (0i64, vec![], 0i64);
             while (heard as f64) < 3.0 * 3600.0 * real {
                 let at = 0.7 + heard as f64 / real;
@@ -819,7 +829,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_busy_moment_makes_no_hole() {
-        let mut c = Clock { zero: 0.0, early: vec![], now: None };
+        let mut c = Clock { zero: 0.0, early: vec![], now: None, lost: 0.0 };
         let mut count = 0i64;
         for k in 0..2000i64 {
             let at = k as f64 * 0.01;
@@ -828,8 +838,17 @@ pub(super) mod tests {
             count += (silence + 480 - skip) as i64;
         }
         assert!((count as f64 / 48000.0 - 20.0).abs() < 0.26, "{count}");
-        assert_eq!(Clock { zero: 5.0, early: vec![], now: None }.fit(4.995, 0, 480, 48000.0), (0, 240));
-        assert_eq!(Clock { zero: 5.0, early: vec![], now: None }.fit(5.5, 0, 480, 48000.0), (24000, 0));
+        // the clock is set back by a minute: what is said goes on after a second
+        let mut c = Clock { zero: 0.0, early: vec![], now: None, lost: 0.0 };
+        let mut count = 0;
+        for k in 0..2000 {
+            let when = k as f64 / 100.0 - if k < 1000 { 0.0 } else { 60.0 };
+            let (silence, skip) = c.fit(when, count, 480, 48000.0);
+            count += (silence + 480 - skip) as i64;
+        }
+        assert!((18.9..=19.1).contains(&(count as f64 / 48000.0)), "{count}");
+        assert_eq!(Clock { zero: 5.0, early: vec![], now: None, lost: 0.0 }.fit(4.995, 0, 480, 48000.0), (0, 240));
+        assert_eq!(Clock { zero: 5.0, early: vec![], now: None, lost: 0.0 }.fit(5.5, 0, 480, 48000.0), (24000, 0));
     }
 
     #[test]

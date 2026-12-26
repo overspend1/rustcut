@@ -6,6 +6,7 @@ use crate::media::{
 use crate::model::*;
 use crate::render::{Gpu, Renderer, footage_in, people_in};
 use std::collections::VecDeque;
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -167,6 +168,14 @@ pub fn free_beside(path: &Path, folder: bool, taken: impl Fn(&Path) -> bool) -> 
 /// `replace` that. Windows does not let go of files that a player has open, nor of new ones while a virus scanner looks at them.
 fn put(part: &Path, path: &Path, folder: bool, replace: bool) -> Result<PathBuf, String> {
     let mut why = t!("there are too many files with this name").to_string();
+    // after a power cut the old file would be gone and the new one empty
+    if !folder {
+        File::options()
+            .append(true)
+            .open(part)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| tf!("could not write to {}: {}", part.display(), plain(&e)))?;
+    }
     for _ in 0..50 {
         let free = (replace && !folder || !path.exists()).then(|| path.to_path_buf());
         for to in free.into_iter().chain(free_beside(path, folder, |_| false)) {
