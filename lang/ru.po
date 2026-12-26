@@ -143,11 +143,17 @@ msgstr "Экран не удалось записать: {said}"
 
 # ---------- capture/mod.rs ----------
 
-msgid "The picture of the webcam has stopped: {}"
-msgstr "Картинка веб-камеры больше не приходит: {}"
+msgid "The picture of the webcam has stopped."
+msgstr "Картинка веб-камеры больше не приходит."
 
-msgid "The picture of the screen has stopped: {}"
-msgstr "Картинка экрана больше не приходит: {}"
+msgid "The picture of the webcam has stopped: {why}"
+msgstr "Картинка веб-камеры больше не приходит: {why}"
+
+msgid "The picture of the screen has stopped."
+msgstr "Картинка экрана больше не приходит."
+
+msgid "The picture of the screen has stopped: {why}"
+msgstr "Картинка экрана больше не приходит: {why}"
 
 msgid "The disk is nearly full, so the recording has ended."
 msgstr "Диск почти заполнен, поэтому запись остановлена."
@@ -6859,6 +6865,9 @@ msgstr "слишком много черновиков"
 msgid "could not write {}: {e}"
 msgstr "не удалось записать {}: {e}"
 
+msgid "it needs a newer rustcut"
+msgstr "нужен более новый rustcut"
+
 msgid "it is damaged"
 msgstr "файл повреждён"
 
@@ -10615,8 +10624,8 @@ msgstr "Сохранение"
 msgid "Record the screen ({key})"
 msgstr "Записать экран ({key})"
 
-msgid "{e} The rest goes on."
-msgstr "{e} Остальное записывается дальше."
+msgid "{e}\nThe rest goes on."
+msgstr "{e}\nОстальное записывается дальше."
 
 msgid "Set a key for \"Record the screen\" in the settings, it stops the recording from every program."
 msgstr "Назначьте в настройках клавишу для «Записать экран»: она останавливает запись из любой программы."
