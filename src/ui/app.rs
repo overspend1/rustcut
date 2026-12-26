@@ -394,7 +394,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                     });
                 })
             });
-            ui.menu_button(t!("Tools"), |ui| {
+            let tools = ui.menu_button(t!("Tools"), |ui| {
                 ui.set_min_width(240.0);
                 use Action::*;
                 for a in [Listen, ShowCaptions, Record, RecordScreen, ShowPrompter, SyncSound, FillRoom, CopyCredits] {
@@ -413,6 +413,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                     item(ed, ui, a, true);
                 }
             });
+            tutorial::spot(ui, "Tools", tools.response.rect);
             ui.menu_button(t!("View"), |ui| space.menu(ui));
             help(ed, ui);
             ui.add_space(20.0);

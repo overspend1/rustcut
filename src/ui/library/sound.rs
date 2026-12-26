@@ -32,6 +32,7 @@ pub(super) fn open(ctx: &Context, part: &str) {
 pub(super) fn job(ui: &mut Ui, sign: &str, name: &str, about: &str) -> bool {
     let (name, about) = (t!(name), t!(about));
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width() - 4.0, 42.0), Sense::click());
+    crate::ui::tutorial::spot(ui, ("job", sign), rect);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     let color = under(ui.painter(), rect, &r, false, theme::RAISED);
     icons::paint(ui.painter(), rect.left_center() + vec2(20.0, 0.0), sign, 20.0, color, false);

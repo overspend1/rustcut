@@ -15,6 +15,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod film_tests;
+mod lessons;
+
+pub use lessons::LESSONS;
 
 const FILM: &[u8] = include_bytes!("../../assets/example/film.mp4");
 const TUNE: &[u8] = include_bytes!("../../assets/example/tune.ogg");
@@ -33,20 +36,53 @@ pub enum Step {
     Frame,
     Music,
     Export,
+    Rewrite,
+    Restyle,
+    Appear,
+    Above,
+    Shrink,
+    Corner,
+    Turn,
+    Effect,
+    Faster,
+    Still,
+    Captions,
+    Listen,
+    FindBeat,
+    CutBeat,
+    Person,
+    Recorder,
+    Sources,
+    KeyOn,
+    KeyTime,
+    KeyMove,
+    KeyPlay,
 }
 
 impl Step {
-    pub const ALL: [Step; 8] = [Step::Play, Step::Playhead, Step::Cut, Step::Remove, Step::Title, Step::Frame, Step::Music, Step::Export];
+    pub const FIRST: [Step; 8] = [Step::Play, Step::Playhead, Step::Cut, Step::Remove, Step::Title, Step::Frame, Step::Music, Step::Export];
 }
 
 #[derive(Default)]
 pub struct State {
     pub welcome: bool,
+    /// the list of lessons is open
+    pub list: bool,
+    lesson: usize,
     pub tour: Option<Tour>,
 }
 
+impl State {
+    /// Does it point at this right now?
+    pub fn asks(&self, name: &str) -> bool {
+        self.tour.as_ref().and_then(|t| t.say.as_ref()).is_some_and(|s| matches!(s.at, At::Named(n) if n == name))
+    }
+}
+
 pub struct Tour {
+    pub lesson: usize,
     step: usize,
+    did_something: bool,
     found: Vec<Arc<Project>>,
     seen: bool,
     title: Option<(Id, String)>,
@@ -58,6 +94,7 @@ pub struct Tour {
     film: Id,
     tune: Id,
     balloon: Id,
+    title_clip: Id,
     back: Option<PathBuf>,
     opened: usize,
 }
@@ -76,6 +113,10 @@ pub struct Say {
 pub enum At {
     Named(&'static str),
     Tab(&'static str),
+    /// a tab of Details
+    Details(&'static str),
+    /// a line of the library that does something
+    Job(&'static str),
     Frame(i64),
     Clip(Id),
     Seen(Id),
@@ -84,12 +125,29 @@ pub enum At {
 
 /// Whatever the tutorial points at says here where it is, each time it is drawn.
 pub fn spot(ui: &Ui, name: impl Hash + Debug, rect: Rect) {
-    let now = ui.ctx().cumulative_pass_nr();
-    let rect = rect.intersect(ui.clip_rect());
-    if rect.is_positive() {
-        ui.data_mut(|d| d.insert_temp(Name::unique(("spot", name)), (now, rect)));
+    let (now, id) = (ui.ctx().cumulative_pass_nr(), Name::unique(("spot", name)));
+    // the bar of a list lies over its right edge
+    let clip = ui.clip_rect().with_max_x(ui.clip_rect().right() - 12.0);
+    if ui.data(|d| d.get_temp(wanted())) == Some(id) && !clip.contains_rect(rect) {
+        ui.scroll_to_rect(rect, Some(Align::Center));
+        // a list inside of a panel that is too narrow keeps the way to the side for itself, only this gets through to the panel
+        let aside = (clip.right() - rect.right()).min(0.0) + (clip.left() - rect.left()).max(0.0);
+        if aside != 0.0 && rect.width() <= clip.width() {
+            ui.scroll_with_delta_animation(vec2(aside, 0.0), egui::style::ScrollAnimation::none());
+        }
+    }
+    // of something small nearly all has to be there, or nobody can press it
+    let (all, rect) = (rect.size(), rect.intersect(ui.clip_rect()));
+    let enough = |seen: f32, all: f32| seen > (all * 0.8).min(40.0);
+    if rect.is_positive() && enough(rect.width(), all.x) && enough(rect.height(), all.y) {
+        ui.data_mut(|d| d.insert_temp(id, (now, rect)));
     }
 }
+/// What has to be scrolled to, by its name in `spot`.
+fn wanted() -> Name {
+    Name::unique("spot that is wanted")
+}
+
 pub fn find(ctx: &Context, name: impl Hash + Debug) -> Option<Rect> {
     let at: Option<(u64, Rect)> = ctx.data(|d| d.get_temp(Name::unique(("spot", name))));
     at.filter(|a| a.0 + 1 >= ctx.cumulative_pass_nr()).map(|a| a.1)
@@ -104,7 +162,19 @@ fn act(text: impl Into<String>, at: At, panels: &'static [Panel], does: Action) 
     say(text, at, panels).map(|s| Say { does: Some(does), ..s })
 }
 
+fn undo(panels: &'static [Panel]) -> Option<Say> {
+    let text = t!("Something is gone that we still need. Undo brings it back, as it does with everything you change.");
+    act(text, At::Named(Action::Undo.info().0), panels, Action::Undo)
+}
+
 impl Tour {
+    fn steps(&self) -> &'static [Step] {
+        LESSONS[self.lesson].steps
+    }
+    pub fn now_step(&self) -> Option<Step> {
+        self.steps().get(self.step).copied()
+    }
+
     /// where picture `n` of the film is on the timeline, and whether somebody has cut there
     fn cut(&self, p: &Project, n: i64) -> Option<(i64, bool)> {
         let (at, id) = p.uses_of(self.film, n).first().copied()?;
@@ -125,11 +195,8 @@ impl Tour {
         use At::*;
         let (p, head) = (&*ed.p, ed.head());
         let near = |at: i64| (head - at).abs() <= NEAR;
-        let undo = || {
-            let text = t!("Something is gone that we still need. Undo brings it back, as it does with everything you change.");
-            act(text, Named(Action::Undo.info().0), CUTTING, Action::Undo)
-        };
-        match *Step::ALL.get(self.step)? {
+        let undo = || undo(CUTTING);
+        match self.now_step()? {
             Step::Play => {
                 self.seen |= ed.rate != 0.0;
                 if self.seen && ed.rate == 0.0 {
@@ -267,13 +334,10 @@ impl Tour {
                 let text = t!("Your video is ready. Export makes a file of it, to send or upload. Press it and have a look.");
                 (!self.seen).then(|| act(text, Named("export"), &[], Action::Export)).flatten()
             }
+            step => self.lesson_now(step, ed),
         }
     }
 
-    #[cfg(test)]
-    pub fn step(&self) -> usize {
-        self.step
-    }
     pub fn back(&self) -> Option<PathBuf> {
         self.back.clone()
     }
@@ -336,15 +400,20 @@ impl Editor {
     /// Puts the example into the place of the project, which was saved or empty. `back`: that one is opened again afterwards.
     pub(super) fn begin_tutorial(&mut self, back: Option<PathBuf>) {
         self.tutorial.welcome = false;
-        let (p, [film, tune, balloon]) = match example() {
+        self.tutorial.list = false;
+        let lesson = self.tutorial.lesson;
+        let (mut p, [film, tune, balloon]) = match example() {
             Ok(e) => e,
             Err(e) => return self.complain(e),
         };
+        let title_clip = if lesson > 0 { lessons::prepare(&mut p, &LESSONS[lesson], tune).0 } else { 0 };
         self.replace_project(p, None);
         (self.fullscreen, self.show_export, self.show_settings) = (false, false, false);
         library::open_first(&self.ctx, "Media");
         self.tutorial.tour = Some(Tour {
+            lesson,
             step: 0,
+            did_something: false,
             found: vec![],
             seen: false,
             title: None,
@@ -356,6 +425,7 @@ impl Editor {
             film,
             tune,
             balloon,
+            title_clip,
             back,
             opened: self.opened(),
         });
@@ -378,33 +448,53 @@ impl Editor {
             let next_id = self.p.next_id;
             *Arc::make_mut(&mut self.p) = Project { next_id, ..(*p).clone() };
         }
-        let balloon = tour.balloon;
+        let (balloon, title) = (tour.balloon, tour.title_clip);
         tour.found.truncate(step);
         tour.found.push(self.p.clone());
         (tour.step, tour.seen, tour.title, tour.say, tour.leaving) = (step, false, None, None, false);
         self.commit();
         self.sel.clear();
         (self.blade, self.cropping, self.draw.tool) = (false, false, None);
-        match Step::ALL.get(step) {
-            Some(Step::Title) => self.seek(self.head().min(self.p.duration() - 95)),
-            Some(Step::Frame) => self.go_see(&[balloon].into()),
-            Some(Step::Music) => self.seek(0),
-            _ => {}
+        match self.tutorial.tour.as_ref().and_then(|t| t.now_step()) {
+            Some(step) => self.enter_step(step, title, balloon),
+            None => {
+                library::effects::look_for(&self.ctx, "");
+                self.lesson_done();
+            }
         }
+    }
+
+    /// Remembers that this lesson was done, unless every step was skipped.
+    fn lesson_done(&mut self) {
+        let Some(tour) = &self.tutorial.tour else { return };
+        let key = LESSONS[tour.lesson].key;
+        if tour.did_something && !self.settings.learned.iter().any(|l| l == key) {
+            self.settings.learned.push(key.into());
+            if let Err(e) = self.settings.save() {
+                self.complain(e);
+            }
+        }
+    }
+
+    /// Begins a lesson by its place in `LESSONS`, after a question when a project would be lost.
+    pub fn learn(&mut self, lesson: usize) {
+        self.tutorial.lesson = lesson;
+        self.leave_for(Then::Tutorial);
     }
 
     /// Goes on without it. What the next steps need is done for them.
     fn skip_part(&mut self) {
         let Some(tour) = &self.tutorial.tour else { return };
         let step = tour.step;
-        if matches!(Step::ALL.get(step), Some(Step::Cut | Step::Remove)) {
+        let now = tour.now_step();
+        if matches!(now, Some(Step::Cut | Step::Remove)) {
             let mut p = (*self.p).clone();
             for n in [GREY.0, GREY.1] {
                 if let Some(((at, false), id)) = tour.cut(&p, n).zip(tour.piece(&p, n)) {
                     p.split(id, at);
                 }
             }
-            if let Some(grey) = tour.piece(&p, (GREY.0 + GREY.1) / 2).filter(|_| Step::ALL[step] == Step::Remove) {
+            if let Some(grey) = tour.piece(&p, (GREY.0 + GREY.1) / 2).filter(|_| now == Some(Step::Remove)) {
                 p.delete(&[grey].into(), true);
             }
             *self.edit() = p;
@@ -439,11 +529,26 @@ impl Editor {
         if self.show_panel.is_some() {
             return;
         }
+        let id = match say.at {
+            At::Named(name) => Some(Name::unique(("spot", name))),
+            At::Job(sign) => Some(Name::unique(("spot", ("job", sign)))),
+            _ => None,
+        };
+        id.into_iter().for_each(|id| _ = self.ctx.data_mut(|d| d.insert_temp(wanted(), id)));
         match say.at {
-            At::Frame(_) | At::Clip(_) => self.zoom_fit = true,
-            At::Named("words") => self.open_tab = Some("Text"),
+            At::Frame(_) => self.zoom_fit = true,
+            At::Clip(id) => {
+                self.zoom_fit = true;
+                // the timeline goes to what is selected, also up and down
+                self.sel = [id].into();
+            }
+            At::Named("No background") => library::effects::look_for(&self.ctx, t!("No background")),
+            At::Named("words" | "styles") => self.open_tab = Some("Text"),
+            At::Named("speeds") => self.open_tab = Some("Speed"),
+            At::Named("key_place") => self.open_tab = Some("Position"),
+            At::Job(_) if library::at(&self.ctx) == "Sound" => library::open_part(&self.ctx, "Sound", "sound", 3),
             At::Tab("Sound") if library::at(&self.ctx) == "Sound" => library::open_first(&self.ctx, "Sound"),
-            At::Seen(id) if self.rate == 0.0 && id == tour.balloon => {
+            At::Seen(id) if self.rate == 0.0 => {
                 self.sel.clear();
                 self.go_see(&[id].into())
             }
@@ -512,6 +617,8 @@ pub fn place(ed: &Editor, say: &Say) -> Option<Rect> {
     match say.at {
         At::Named(name) => find(ctx, name),
         At::Tab(name) => find(ctx, ("tab", name)),
+        At::Details(name) => find(ctx, ("details_tab", name)),
+        At::Job(name) => find(ctx, ("job", name)),
         At::Clip(id) => find(ctx, ("clip", id)),
         At::File(id) => find(ctx, ("file", id)),
         At::Frame(f) => {
@@ -519,15 +626,7 @@ pub fn place(ed: &Editor, say: &Say) -> Option<Rect> {
             let x = ruler.left() + ((f as f64 - ed.scroll) * ed.scale as f64) as f32;
             Some(Rect::from_x_y_ranges(x - 9.0..=x + 9.0, ruler.y_range())).filter(|r| ruler.contains(r.center()))
         }
-        At::Seen(id) => {
-            let (canvas, c) = (find(ctx, "picture")?, ed.p.clip(id)?);
-            if !(c.start..c.end()).contains(&ed.head()) {
-                return None;
-            }
-            let get = |p| c.get(p, (ed.head() - c.start) as f64);
-            let at = canvas.min + canvas.size() * vec2(0.5 + get(Param::X), 0.5 + get(Param::Y));
-            Some(Rect::from_center_size(at, Vec2::splat(canvas.height() * 0.3 * get(Param::Scale))))
-        }
+        At::Seen(id) => find(ctx, ("seen", id)),
     }
 }
 
@@ -563,12 +662,16 @@ pub fn show(ed: &mut Editor, ctx: &Context) {
     if ed.tutorial.tour.as_ref().is_some_and(|t| t.opened != ed.opened()) {
         ed.tutorial.tour = None;
     }
+    if ed.tutorial.list {
+        return list(ed, ctx);
+    }
     let Some(mut tour) = ed.tutorial.tour.take() else { return };
     let new = tour.now(ed);
     let time = ctx.input(|i| i.time);
     let done = new.is_none();
     if let Some(new) = new {
         if tour.say.as_ref().is_none_or(|s| s.at != new.at) {
+            ctx.data_mut(|d| d.remove::<Name>(wanted()));
             (tour.wanted, tour.looked, tour.helped) = (new.panels.iter().rev().copied().collect(), time, false);
         }
         tour.say = Some(new);
@@ -593,24 +696,26 @@ pub fn show(ed: &mut Editor, ctx: &Context) {
     }
     ed.tutorial.tour = Some(tour);
 
-    if step == Step::ALL.len() {
+    let Some(now) = ed.tutorial.tour.as_ref().and_then(|t| t.now_step()) else {
         return the_end(ed, ctx);
-    }
+    };
     if leaving {
         return leave(ed, ctx);
     }
     let enough = say.as_ref().is_some_and(|s| s.enough);
-    let rest = match Step::ALL[step] {
-        Step::Title => 1.6,
+    let rest = match now {
+        Step::Title | Step::Rewrite => 1.6,
         Step::Frame if !done => 7.0,
+        _ if !done => f64::INFINITY,
         _ => 0.7,
     };
     if (done || enough) && !ctx.input(|i| i.pointer.any_down()) {
         let left = rest - (time - ed.busy);
         if left <= 0.0 || say.is_none() {
+            ed.tutorial.tour.iter_mut().for_each(|t| t.did_something = true);
             return ed.go_to_part(step + 1);
         }
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(60.0)));
     }
     let other = ctx.memory(|m| m.top_modal_layer().is_some());
     if let Some(say) = say.filter(|_| !ed.fullscreen && !other) {
@@ -629,6 +734,9 @@ fn bubble(ed: &mut Editor, ctx: &Context, step: usize, say: &Say, done: bool) {
     if say.panels.first() == Some(&Panel::Timeline) {
         panels.extend(ed.p.tracks.iter().flat_map(|t| &t.clips).filter_map(|c| Some((find(ctx, ("clip", c.id))?, 10.0))));
     }
+    if matches!(say.at, At::File(_)) {
+        panels.extend(find(ctx, Panel::Timeline.name()).map(|r| (r, 20.0)));
+    }
     let ruler = find(ctx, "ruler").filter(|_| matches!(say.at, At::Frame(_)));
     panels.extend(ruler.map(|r| (r, 50.0)));
     let tabs = spot.filter(|_| matches!(say.at, At::Tab(_)));
@@ -639,15 +747,16 @@ fn bubble(ed: &mut Editor, ctx: &Context, step: usize, say: &Say, done: bool) {
         None => beside(window, Rect::from_center_size(window.center_bottom(), Vec2::ZERO), size, &panels),
     };
     let (mut back, mut skip, mut leave) = (false, false, false);
+    let steps = ed.tutorial.tour.as_ref().map_or(0, |t| t.steps().len());
     let frame = egui::Frame::popup(&ctx.global_style()).stroke(egui::Stroke::new(1.0, theme::DIM)).inner_margin(12.0);
-    let order = if ed.show_export { egui::Order::Foreground } else { egui::Order::Middle };
+    let order = if ed.show_export || ed.speech.is_open() { egui::Order::Foreground } else { egui::Order::Middle };
     let area = egui::Area::new(id).order(order).fixed_pos(around.min).constrain(true);
     let r = area.show(ctx, |ui| {
         frame.show(ui, |ui| {
             ui.set_width(wide);
             ui.horizontal(|ui| {
-                ui.weak(tf!("{} of {}", step + 1, Step::ALL.len()));
-                if done {
+                ui.weak(tf!("{} of {}", step + 1, steps));
+                if done && !matches!(say.at, At::Named("No background" | "Record")) {
                     ui.label(RichText::new(crate::lang::text_in("step", "Done")).color(theme::GOOD));
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -691,7 +800,10 @@ fn bubble(ed: &mut Editor, ctx: &Context, step: usize, say: &Say, done: bool) {
     match (leave, back, skip) {
         (true, ..) => ed.tutorial.tour.iter_mut().for_each(|t| t.leaving = true),
         (_, true, _) => ed.go_to_part(step - 1),
-        (.., true) => ed.skip_part(),
+        (.., true) => {
+            ed.tutorial.tour.iter_mut().for_each(|t| t.did_something |= done);
+            ed.skip_part()
+        }
         _ => {}
     }
 }
@@ -746,7 +858,7 @@ fn welcome(ed: &mut Editor, ctx: &Context) {
     );
     no |= ctx.input(|i| i.key_pressed(Key::Escape));
     if yes {
-        ed.act(Action::Tutorial);
+        ed.learn(0);
     }
     if yes || no {
         ed.tutorial.welcome = false;
@@ -777,11 +889,57 @@ fn leave(ed: &mut Editor, ctx: &Context) {
     }
 }
 
+/// All lessons with a tick at those that were done.
+fn list(ed: &mut Editor, ctx: &Context) {
+    let done = ed.tutorial.tour.as_ref().is_some_and(|t| t.now_step().is_none());
+    let title = if ed.settings.learned.is_empty() { t!("What do you want to learn?") } else { t!("What do you want to learn next?") };
+    let (mut chosen, mut end, mut keep) = (None, false, false);
+    let back = ed.tutorial.tour.as_ref().is_some_and(|t| t.back.is_some());
+    let r = modal(ctx, "lessons", 440.0, |ui| {
+        ui.heading(t!(title));
+        ui.add_space(6.0);
+        widgets::scrolls(ui, "lessons", widgets::room(ctx) - 40.0, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (i, l) in LESSONS.iter().enumerate() {
+                let known = ed.settings.learned.iter().any(|k| k == l.key);
+                if widgets::ticked(ui, known, l.name).clicked() {
+                    chosen = Some(i);
+                }
+            }
+        });
+        ui.add_space(10.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if done {
+                end = ui.add(main(if back { t!("Back to my project") } else { t!("Start my own video") })).clicked();
+                keep = ui.add(big("Keep the example")).clicked();
+            } else {
+                end = ui.add(big("Close")).clicked();
+            }
+        });
+    });
+    if let Some(i) = chosen {
+        ed.tutorial.list = false;
+        ed.learn(i);
+    } else if keep {
+        ed.tutorial.list = false;
+        ed.keep_example();
+    } else if end || r.should_close() {
+        ed.tutorial.list = false;
+        if done {
+            ed.end_tutorial();
+        }
+    }
+}
+
 fn the_end(ed: &mut Editor, ctx: &Context) {
+    if ed.tutorial.tour.as_ref().is_some_and(|t| t.lesson > 0) {
+        ed.tutorial.list = true;
+        return;
+    }
     if ed.search.is_some() || ctx.memory(|m| m.top_modal_layer()).is_some_and(|l| l.id != Name::unique("tutorial_done")) {
         return;
     }
-    let (mut end, mut keep, mut look, mut talk) = (false, false, false, false);
+    let (mut end, mut keep, mut look, mut talk, mut more) = (false, false, false, false, false);
     let back = ed.tutorial.tour.as_ref().is_some_and(|t| t.back.is_some());
     let search = widgets::tip(ed, Action::Search);
     card(
@@ -798,9 +956,12 @@ fn the_end(ed: &mut Editor, ctx: &Context) {
         |ui| {
             end = ui.add(main(if back { t!("Back to my project") } else { t!("Start my own video") })).clicked();
             keep = ui.add(big("Keep the example")).clicked();
+            more = ui.add(big("Learn more")).clicked();
         },
     );
-    if end || ctx.input(|i| i.key_pressed(Key::Escape)) {
+    if more {
+        ed.tutorial.list = true;
+    } else if end || ctx.input(|i| i.key_pressed(Key::Escape)) {
         ed.end_tutorial();
     } else if keep {
         ed.keep_example();

@@ -1,7 +1,7 @@
 //! A new person goes through the tutorial: reads the bubble, looks for the ring around something and uses that. Whoever moves or
 //! renames a button takes the ring along. Without it a step points at nothing, and this fails.
 use super::*;
-use crate::ui::tutorial::{At, Step, place};
+use crate::ui::tutorial::{At, LESSONS, Step, place};
 use crate::ui::widgets::icons;
 
 const NEW: [egui::Vec2; 4] = [vec2(1600.0, 900.0), vec2(1280.0, 720.0), vec2(880.0, 520.0), vec2(853.0, 480.0)];
@@ -21,7 +21,7 @@ fn begin(size: egui::Vec2, language: &str) -> Walk {
 
 impl Walk {
     fn step(&self) -> Option<Step> {
-        Step::ALL.get(self.app.ed.tutorial.tour.as_ref()?.step()).copied()
+        self.app.ed.tutorial.tour.as_ref()?.now_step()
     }
     fn asks(&self) -> At {
         self.app.ed.tutorial.tour.as_ref().unwrap().say.as_ref().unwrap().at
@@ -64,6 +64,58 @@ impl Walk {
     }
     fn obey(&mut self) {
         let ring = self.ring();
+        let first =
+            |w: &Walk, names: &mut dyn Iterator<Item = &'static str>| names.filter_map(|n| w.find(t!(n))).find(|at| ring.contains(*at));
+        match self.step().unwrap() {
+            Step::Person | Step::Sources if self.find(t!("Go on")).is_some() => {
+                let at = self.find(t!("Go on")).unwrap();
+                return self.press(at);
+            }
+            Step::Turn if self.asks() == At::Named("Library") => {
+                let name = first(self, &mut TransKind::all().map(|k| k.look.name)).expect("a transition");
+                return self.press(name - vec2(0.0, 30.0));
+            }
+            Step::Effect if self.asks() == At::Named("Library") => {
+                let name = first(self, &mut EffectKind::all().map(|k| k.name)).expect("an effect");
+                return self.press(name - vec2(0.0, 30.0));
+            }
+            Step::Appear if self.asks() == At::Named("Details") => {
+                let at = first(self, &mut MotionKind::IN.iter().skip(1).map(|k| k.info().name)).expect("an animation");
+                return self.press(at);
+            }
+            Step::Rewrite => {
+                let at = ring.center();
+                (0..2).for_each(|_| self.press(at));
+                return self.frame(vec![Event::Text("Hey".into())]);
+            }
+            Step::Above if matches!(self.asks(), At::File(_)) => {
+                let clip = self.app.ed.p.tracks[0].clips[0].id;
+                let main = self.ring_of(At::Clip(clip));
+                return self.pull(ring.center(), pos2(main.left() + 80.0, main.top() - 20.0));
+            }
+            Step::Shrink | Step::Corner | Step::KeyMove if self.asks() == At::Named("picture") => {
+                return self.pull_part(ring, (self.step() == Some(Step::Shrink)) as usize * 3);
+            }
+            Step::Faster if self.asks() == At::Named("speeds") => {
+                let at = self.find("2x").unwrap();
+                return self.press(at);
+            }
+            Step::Recorder => {
+                self.press(ring.center());
+                self.look("menu");
+                let at = self.find(t!("Record the screen")).unwrap();
+                return self.press(at);
+            }
+            Step::Listen if self.asks() == At::Named("speech") => {
+                let window = self.ctx.memory(|m| m.area_rect(egui::Id::unique("speech"))).unwrap();
+                let cross = self.now.iter().find(|n| n.0 == icons::X && window.contains(n.1.center())).unwrap().1.center();
+                return self.press(cross);
+            }
+            Step::Restyle if self.asks() == At::Named("styles") => {
+                return self.press(ring.left_top() + vec2(ring.width() * 0.5, 16.0 + (self.time * 7.0 % 30.0) as f32));
+            }
+            _ => {}
+        }
         match self.asks() {
             At::Frame(_) => {
                 let ruler = ring.center().y;
@@ -97,7 +149,7 @@ impl Walk {
                 let from = crate::ui::tutorial::find(&self.ctx, "ruler").unwrap().left();
                 self.pull(ring.center(), pos2(from + 3.0, self.size.y - 12.0))
             }
-            At::Named(_) | At::Tab(_) | At::Clip(_) | At::Seen(_) => self.press(ring.center()),
+            At::Named(_) | At::Tab(_) | At::Details(_) | At::Job(_) | At::Clip(_) | At::Seen(_) => self.press(ring.center()),
         }
     }
     fn pull_frame(&mut self, canvas: Rect) {
@@ -116,6 +168,7 @@ impl Walk {
             match part {
                 0 => self.pull(mid, mid - vec2(canvas.width() * 0.1, 0.0)),
                 1 => self.pull(mid - half, mid - half * 1.3),
+                3 => self.pull(mid - half, mid - half * 0.4),
                 _ => self.pull(mid - vec2(half.x, 0.0), mid - vec2(half.x * 1.5, 0.0)),
             }
             self.frame(vec![]);
@@ -172,7 +225,7 @@ fn a_new_person_goes_through_the_tutorial() {
             did += 1;
             assert!(did < 40, "{}: it goes nowhere, {:?}", w.place, w.asks());
         }
-        assert_eq!(steps, Step::ALL, "{language}, {size:?}");
+        assert_eq!(steps, Step::FIRST, "{language}, {size:?}");
         let p = w.app.ed.p.clone();
         assert!((230..=250).contains(&p.duration()), "{}", p.duration());
         assert!(w.has(60) && !w.has(180) && w.has(300));
@@ -190,6 +243,55 @@ fn a_new_person_goes_through_the_tutorial() {
         w.look("after it");
         assert!(w.app.ed.tutorial.tour.is_none() && *w.app.ed.p == Project::default() && !w.app.ed.unsaved(), "{:?}", w.now);
     }
+}
+
+/// Every short lesson, done with the mouse.
+#[test]
+fn a_person_goes_through_the_lessons() {
+    let languages = ["en", "ru"];
+    std::thread::scope(|s| {
+        let all: Vec<_> = languages.iter().flat_map(|l| [NEW[0], NEW[3]].map(|size| s.spawn(move || lessons(l, size)))).collect();
+        all.into_iter().for_each(|t| t.join().unwrap());
+    });
+}
+
+fn lessons(language: &str, size: egui::Vec2) {
+    let mut w = Walk::new(Project::default(), size);
+    w.app.ed.settings.language = language.into();
+    w.app.ed.speak();
+    w.english.clear();
+    for (n, lesson) in LESSONS.iter().enumerate().skip(1) {
+        w.app.space = Workspace::default();
+        w.app.ed.act(Action::Tutorial);
+        w.look("the list");
+        let at = w.find(t!(lesson.name)).unwrap_or_else(|| panic!("no {} in {:?}", lesson.name, w.now));
+        w.click_at(at, PointerButton::Primary);
+        w.look("begun");
+        assert_eq!(w.step(), Some(lesson.steps[0]), "{}", lesson.name);
+        let mut did = 0;
+        while let Some(step) = w.step() {
+            w.place = format!("{language}, {size:?}, {step:?}");
+            w.wait_for_news();
+            if w.step() != Some(step) {
+                continue;
+            }
+            w.see_bubble();
+            w.obey();
+            did += 1;
+            // music is listened to in the background
+            if step == Step::FindBeat {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            assert!(did < 40, "{}: it goes nowhere, {:?}", w.place, w.asks());
+        }
+        println!("{language}, {size:?}, {}: {did} things to do", lesson.key);
+        w.look("done");
+        assert!(w.find(t!("Start my own video")).is_some() && !w.app.ed.unsaved());
+        let learned = &w.app.ed.settings.learned;
+        assert_eq!((learned.len(), learned.last().map(|l| &l[..])), (n, Some(lesson.key)));
+    }
+    let ours = |t: &String| !t.contains("os error") && !t.contains("Hey") && !t.contains(".mp4") && !t.contains(".ogg");
+    assert!(language != "ru" || w.english.keys().all(|t| !ours(t)), "{:?}", w.english);
 }
 
 #[test]
@@ -260,17 +362,17 @@ fn what_people_do_instead() {
     let mine = d.join("mine.rustcut");
     Project { w: 640, h: 360, ..Default::default() }.save(&mine).unwrap();
     w.app.ed.open(&mine);
-    (0..2).for_each(|_| w.app.ed.act(Action::Tutorial));
+    (0..2).for_each(|_| w.app.ed.learn(0));
     w.look("from a project");
     assert!(w.app.ed.path.is_none() && w.app.ed.p.w == 1280);
     (0..2).for_each(|_| w.key(Key::Escape));
     w.look("back in it");
     assert_eq!((w.app.ed.path.as_ref(), w.app.ed.p.w), (Some(&mine), 640));
-    w.app.ed.act(Action::Tutorial);
+    w.app.ed.learn(0);
     w.app.ed.open(&mine);
     w.look("opened");
     assert!(w.app.ed.tutorial.tour.is_none() && w.app.ed.p.w == 640);
-    w.app.ed.act(Action::Tutorial);
+    w.app.ed.learn(0);
     w.look("again");
     w.key(Key::Escape);
     w.look("asked");
@@ -313,7 +415,7 @@ fn there_is_more_than_one_way() {
         },
     ];
     for (n, way) in ways.into_iter().enumerate() {
-        w.app.ed.act(Action::Tutorial);
+        w.app.ed.learn(0);
         w.look("again");
         skip_to(&mut w, Step::Cut);
         for at in [118, 243] {
@@ -377,11 +479,11 @@ fn no_step_can_be_spoiled() {
 fn spoil(name: &str, mess: &dyn Fn(&mut Walk)) -> Vec<String> {
     let mut wrong = vec![];
     let mut w = begin(NEW[0], "en");
-    for step in Step::ALL {
+    for step in Step::FIRST {
         w.app.space = Workspace::default();
         w.size = NEW[0];
         w.app.ed.show_export = false;
-        w.app.ed.act(Action::Tutorial);
+        w.app.ed.learn(0);
         w.look(&format!("again, {name}, {step:?}"));
         while w.step() != Some(step) {
             assert!(w.find("Skip this step").is_some(), "{}: {:?}", w.place, w.now.iter().rev().take(12).collect::<Vec<_>>());
@@ -436,7 +538,7 @@ fn the_search_finds_it() {
             w.look("typed");
             w.key(Key::Enter);
             w.look("chosen");
-            assert!(w.app.ed.tutorial.tour.is_some(), "{word}");
+            assert!(w.app.ed.tutorial.list, "{word}");
             (0..2).for_each(|_| w.key(Key::Escape));
         }
     }

@@ -123,6 +123,14 @@ fn tabs(sel: &Sel) -> Vec<Tab<&'static str>> {
     tabs
 }
 
+/// Room for the bar that scrolls.
+pub const BAR: f32 = 12.0;
+
+/// The tab that is open, by its English name.
+pub fn at(ctx: &egui::Context) -> &'static str {
+    ctx.data(|d| d.get_temp(egui::Id::unique("open tab of details"))).unwrap_or("")
+}
+
 /// What is selected and everything that can be changed about it.
 pub fn show(ed: &mut Editor, ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.y = 4.0;
@@ -154,6 +162,12 @@ pub fn show(ed: &mut Editor, ui: &mut egui::Ui) {
             // another clip opens on the same tab when it has it
             ui.data_mut(|d| d.insert_temp(id, tabs[i].0));
         }
+        for (name, _) in &tabs {
+            let at = ui.ctx().read_response(ui.scope_id().with(("tab", *name)));
+            at.into_iter().for_each(|a| crate::ui::tutorial::spot(ui, ("details_tab", *name), a.rect));
+        }
+        let now = egui::Id::unique("open tab of details");
+        ui.data_mut(|d| d.insert_temp::<&'static str>(now, tabs[open].0));
         body = tabs.get(open).copied();
     }
     // cropping is for the clip and the tab it was switched on for
@@ -175,7 +189,7 @@ pub fn show(ed: &mut Editor, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt(body.map_or("", |b| b.0)).auto_shrink(false).show(ui, |ui| {
         // a very wide panel does not need sliders of a metre
         // the bar on the right has a place of its own
-        ui.set_max_width((ui.available_width() - 6.0).min(480.0));
+        ui.set_max_width((ui.available_width() - BAR).min(480.0));
         if ed.sel.is_empty() {
             project::show(ed, ui);
         } else {

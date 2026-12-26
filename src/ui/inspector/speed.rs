@@ -123,6 +123,7 @@ fn speed(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
         pitch(ed, ui, sel);
     } else {
         let area = line(ui, 34.0);
+        crate::ui::tutorial::spot(ui, "speeds", area);
         let w = (area.width().min(400.0) + GAP) / QUICK.len() as f32;
         for (i, v) in QUICK.into_iter().enumerate() {
             let rect = Rect::from_min_size(area.min + vec2(w * i as f32, 0.0), vec2(w - GAP, area.height()));

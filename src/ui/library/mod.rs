@@ -85,6 +85,10 @@ pub fn at(ctx: &egui::Context) -> &'static str {
 pub fn open_first(ctx: &egui::Context, name: &str) {
     ["texts", "sound"].into_iter().for_each(|parts| go_to(ctx, name, parts, 0));
 }
+/// this tab, at one of its parts
+pub fn open_part(ctx: &egui::Context, name: &str, parts: &str, part: usize) {
+    go_to(ctx, name, parts, part);
+}
 
 /// Whoever goes to the page Colour wants the tools for it, which come first among the effects, and not the files.
 pub fn for_colour(ui: &Ui) {
