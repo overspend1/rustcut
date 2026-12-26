@@ -31,7 +31,7 @@ You are right to ask that about a program from the internet that nobody has sign
 
 - **Updates are signed.** rustcut installs one only when it was signed with our key, which is on no website and no build machine.
 
-Only take it from [the releases here](https://github.com/rustcut/rustcut/releases). We have no other download page.
+Only take it from [rustcut.github.io](https://rustcut.github.io), our own page, or straight from [the releases here](https://github.com/rustcut/rustcut/releases), where that page gets its files. We have no other.
 
 ## Without the window
 
