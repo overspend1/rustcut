@@ -88,8 +88,10 @@ pub fn each<T: Send + 'static>(paths: Vec<PathBuf>, wait: Duration, ask: fn(&Pat
     for p in paths {
         places.entry(p.components().take(3).collect()).or_default().push(p);
     }
+    let mut asked = vec![vec![]; places.len().min(ASKING)];
+    places.into_values().enumerate().for_each(|(i, all)| asked[i % ASKING].extend(all));
     let (tx, rx) = channel();
-    for all in places.into_values() {
+    for all in asked {
         let tx = tx.clone();
         std::thread::spawn(move || all.into_iter().try_for_each(|p| tx.send((p.clone(), ask(&p)))));
     }
@@ -97,6 +99,8 @@ pub fn each<T: Send + 'static>(paths: Vec<PathBuf>, wait: Duration, ask: fn(&Pat
     let end = Instant::now() + wait;
     std::iter::from_fn(|| rx.recv_timeout(end.saturating_duration_since(Instant::now())).ok()).collect()
 }
+/// most threads that ask at once, a project can name thousands of places
+const ASKING: usize = 32;
 /// how long a window may stand still for that
 pub const PATIENCE: Duration = Duration::from_millis(1500);
 
@@ -169,6 +173,17 @@ mod tests {
         let all = ["/net/nas/a.mp4", "/net/nas/b.mp4", "/films/here.mp4", "/films/gone.mp4"].map(PathBuf::from).to_vec();
         assert_eq!(gone_by(all, Duration::from_millis(300), asleep), ["/films/gone.mp4".into()].into());
         assert!(start.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn thousands_of_places_are_asked_by_a_few_threads() {
+        let all: Vec<PathBuf> = (0..5000).map(|i| format!("/place{i}/films/a.mp4").into()).collect();
+        let said = each(all, Duration::from_secs(20), |_| std::thread::current().id());
+        assert_eq!(said.len(), 5000);
+        let mut threads: Vec<_> = said.into_values().collect();
+        threads.sort_by_key(|t| format!("{t:?}"));
+        threads.dedup();
+        assert!(threads.len() <= ASKING, "{}", threads.len());
     }
 
     #[test]
