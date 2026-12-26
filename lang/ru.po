@@ -8582,8 +8582,8 @@ msgstr "К предыдущему месту с сомнениями"
 msgid "To the next place where it was not sure"
 msgstr "К следующему месту с сомнениями"
 
-msgid "How sure it was: orange is good, yellow is worth a look, red was not seen"
-msgstr "Точность: оранжевый значит хорошо, жёлтый стоит проверить, на красном объекта не видно"
+msgid "How sure it was: green is good, yellow is worth a look, red was not seen"
+msgstr "Точность: зелёный значит хорошо, жёлтый стоит проверить, на красном объекта не видно"
 
 msgid "Follow what it covers right now through the video"
 msgstr "Отследить по всему видео то, что накрыто сейчас"

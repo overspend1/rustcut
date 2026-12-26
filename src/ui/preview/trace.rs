@@ -312,7 +312,7 @@ pub fn tone(sure: f32) -> eframe::egui::Color32 {
     match sure {
         s if s <= 0.0 => theme::BAD,
         s if s < DOUBTFUL => theme::KEY,
-        _ => theme::accent(),
+        _ => theme::GOOD,
     }
 }
 
