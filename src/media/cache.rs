@@ -1,5 +1,7 @@
+use crate::lock::Mutex;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::time::{Duration, Instant, SystemTime};
 
 pub fn cache_dir() -> PathBuf {
     our_dir("LOCALAPPDATA", "Library/Caches", ("XDG_CACHE_HOME", ".cache"))
@@ -39,6 +41,45 @@ pub fn cache_size() -> u64 {
 /// has open are locked and stay, and so do those still being written.
 pub fn clean_cache(max: u64) {
     clean(&cache_dir(), max);
+}
+
+/// Keeps a folder below a limit while files are made in it.
+struct Tidy {
+    /// bytes, nothing is deleted before somebody has set it
+    most: AtomicU64,
+    waits: AtomicBool,
+    last: Mutex<Option<Instant>>,
+}
+static CACHE: Tidy = Tidy::new();
+
+impl Tidy {
+    const fn new() -> Tidy {
+        Tidy { most: AtomicU64::new(u64::MAX), waits: AtomicBool::new(false), last: Mutex::new(None) }
+    }
+    /// A file was made: clean in the background, at once or when `every` has gone by since the last time. All that are made until
+    /// then are looked at together.
+    fn grew(&'static self, dir: PathBuf, every: Duration) {
+        if self.most.load(Relaxed) == u64::MAX || self.waits.swap(true, Relaxed) {
+            return;
+        }
+        std::thread::spawn(move || {
+            let last = *self.last.lock().unwrap();
+            std::thread::sleep(last.map_or(Duration::ZERO, |l| every.saturating_sub(l.elapsed())));
+            *self.last.lock().unwrap() = Some(Instant::now());
+            // before looking: whoever comes from now on may be too late for this look
+            self.waits.store(false, Relaxed);
+            clean(&dir, self.most.load(Relaxed));
+        });
+    }
+}
+
+/// From now on the cache is kept at `max` bytes, see `cache_grew`.
+pub fn limit_cache(max: u64) {
+    CACHE.most.store(max, Relaxed);
+}
+/// Say so after a file was put there. It may be called for each one.
+pub fn cache_grew() {
+    CACHE.grew(cache_dir(), Duration::from_secs(60));
 }
 
 pub(super) fn clean(dir: &Path, max: u64) {
@@ -133,5 +174,40 @@ fn cleaning_leaves_what_is_in_use() {
     assert_eq!(left(), "new.part note.txt own.sound used.pcm");
     clean(&d, 0);
     assert_eq!(left(), "new.part note.txt");
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn the_limit_holds_while_files_are_made() {
+    static OWN: Tidy = Tidy::new();
+    let d = crate::media::tests::dir("tidy");
+    let put = |name: &str, age: u64| {
+        std::fs::write(d.join(name), [0; 100]).unwrap();
+        let f = std::fs::File::options().append(true).open(d.join(name)).unwrap();
+        f.set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        OWN.grew(d.clone(), Duration::from_millis(1500));
+    };
+    let sizes = || cached(&d).len();
+    let until = |n: usize| (0..500).any(|_| sizes() == n || std::thread::sleep(Duration::from_millis(20)) != ());
+    put("a.sound", 90);
+    put("b.sound", 80);
+    put("c.sound", 70);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(sizes(), 3, "nobody has set a limit");
+    OWN.most.store(200, Relaxed);
+    // the oldest is in use
+    let used = std::fs::File::open(d.join("a.sound")).unwrap();
+    used.try_lock_shared().unwrap();
+    put("d.sound", 60);
+    assert!(until(2) && d.join("a.sound").exists() && d.join("d.sound").exists());
+    // not again so soon, but then for all of them
+    let begin = Instant::now();
+    (0..5).for_each(|i| put(&format!("{i}.sound"), 50 - i));
+    std::thread::sleep(Duration::from_millis(100));
+    if begin.elapsed() < Duration::from_millis(700) {
+        assert_eq!(sizes(), 7);
+    }
+    assert!(until(2) && d.join("a.sound").exists() && d.join("4.sound").exists());
+    used.unlock().unwrap();
     crate::media::tests::clear(&d);
 }

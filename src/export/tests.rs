@@ -326,6 +326,11 @@ fn estimates_and_explanations() {
     let s = |format, quality, bitrate| Settings { quality, bitrate, ..Settings::new(&p, PathBuf::new(), format) };
     assert_eq!(estimate(&s(Format::H264, 0, Some(8000)), 300), 10_320_000);
     assert!(estimate(&s(Format::H264, 80, None), 300) > 2 * estimate(&s(Format::H264, 40, None), 300));
+    let wav = Settings::new(&p, PathBuf::new(), Format::Wav);
+    assert_eq!((wav.sound_bits(), estimate(&wav, 300)), (Some(24), 2_880_000));
+    let stems = Settings { stems: Some(By::Track), ..wav };
+    assert_eq!((stems.sound_bits(), estimate(&stems, 300)), (Some(32), 3_840_000));
+    assert_eq!([Format::Flac, Format::Mp3, Format::H264].map(|f| s(f, 80, None).sound_bits()), [Some(24), None, None]);
     assert!(explain("av_write: No space left on device").starts_with("The disk is full"));
     assert_eq!(explain("Svt[info]: hello"), "ffmpeg could not write the file.");
 }

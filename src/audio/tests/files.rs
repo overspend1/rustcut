@@ -168,7 +168,8 @@ fn quiet_24_bit_gets_through_to_the_file() {
             let area = Area::Box([1.0, 8000.0], [1.5, 9000.0]);
             s.p.clip_mut(id).unwrap().repairs = vec![Repair { area, cure: Cure::Remove }];
         }
-        for (format, name) in [(crate::export::Format::Flac, "o.flac"), (crate::export::Format::ProRes, "o.mov")] {
+        use crate::export::Format::*;
+        for (format, name) in [(Flac, "o.flac"), (Wav, "o.wav"), (ProRes, "o.mov")] {
             let out = crate::export::tests::go(&s.p, &s.dir.join(name), |e| (e.format, e.encoder) = (format, String::new())).unwrap();
             let raw = crate::export::tests::decode(&out, &["-f", "f32le", "-ac", "2"]);
             let got: Vec<Frame> = bytemuck::pod_collect_to_vec(&raw);
