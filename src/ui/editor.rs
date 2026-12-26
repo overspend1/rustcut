@@ -143,6 +143,10 @@ pub struct Editor {
     pub luts: crate::ui::library::luts::State,
     pub scopes: crate::ui::scopes::State,
     pub freesound: crate::ui::library::freesound::State,
+    /// a text that is typed into in the player
+    pub typing: Option<crate::ui::preview::typing::Typing>,
+    /// a clip was clicked in the player or on the timeline
+    pub clicked: bool,
     /// a command wants this panel on screen
     pub show_panel: Option<crate::ui::workspace::Panel>,
     /// loudness of the whole project, measured again after every change while somebody looks at it
@@ -289,6 +293,8 @@ impl Editor {
             luts: Default::default(),
             scopes: Default::default(),
             freesound: Default::default(),
+            typing: None,
+            clicked: false,
             show_panel: None,
             later: vec![],
             loud: Default::default(),
