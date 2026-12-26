@@ -70,6 +70,11 @@ impl State {
     pub fn is_open(&self) -> bool {
         self.open
     }
+    /// another project is opened
+    pub fn forget(&mut self) {
+        self.run.iter().for_each(|r| r.prog.stop.store(true, Ordering::Relaxed));
+        *self = Default::default();
+    }
     pub fn part(&self) -> Option<f32> {
         self.run.as_ref().map(|r| r.prog.part())
     }

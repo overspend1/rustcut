@@ -185,7 +185,7 @@ impl Editor {
         self.music.busy.extend(files.iter().map(|f| f.0.id));
         let (bank, p) = (self.bank.clone(), self.p.clone());
         let tap = keys::bound(&self.settings.keys, Action::TapBeat).to_string();
-        self.spawn(move || {
+        self.spawn_here(move || {
             let found: Vec<_> = files
                 .into_iter()
                 .map(|(m, sound)| {
@@ -266,7 +266,7 @@ impl Editor {
         };
         let (bank, p) = (self.bank.clone(), self.p.clone());
         self.music.busy.insert(m.id);
-        self.spawn(move || {
+        self.spawn_here(move || {
             let b = whole(&bank, &p, &m, t.sound).and_then(|s| tapped(&Onsets::new(s.samples()), &t.at, m.dur));
             Msg::Do(Box::new(move |ed| {
                 if !ed.music.busy.remove(&m.id) {
@@ -308,7 +308,7 @@ impl Editor {
         let all: Vec<_> = clips.iter().map(|c| of(c)).collect();
         let (bank, before) = (self.bank.clone(), p.clone());
         self.say("Comparing the sounds");
-        self.spawn(move || {
+        self.spawn_here(move || {
             let sounds: Vec<_> = all.iter().map(|(_, m, sound)| whole(&bank, &before, m, *sound)).collect();
             let sounds: Vec<_> = sounds.iter().map(|s| s.as_ref().map_or(&[][..], |s| s.samples())).collect();
             let found = all[1..].iter().zip(&sync_all(&sounds, 0)[1..]).map(|(o, r)| (o.0, o.1.name.clone(), *r)).collect();

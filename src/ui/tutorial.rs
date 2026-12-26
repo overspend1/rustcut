@@ -892,8 +892,7 @@ fn leave(ed: &mut Editor, ctx: &Context) {
 /// All lessons with a tick at those that were done.
 fn list(ed: &mut Editor, ctx: &Context) {
     let done = ed.tutorial.tour.as_ref().is_some_and(|t| t.now_step().is_none());
-    let first = !ed.settings.learned.iter().any(|l| l == LESSONS[0].key);
-    let title = if first { t!("What do you want to learn?") } else { t!("What do you want to learn next?") };
+    let title = if ed.settings.learned.is_empty() { t!("What do you want to learn?") } else { t!("What do you want to learn next?") };
     let (mut chosen, mut end, mut keep) = (None, false, false);
     let back = ed.tutorial.tour.as_ref().is_some_and(|t| t.back.is_some());
     let r = modal(ctx, "lessons", 440.0, |ui| {

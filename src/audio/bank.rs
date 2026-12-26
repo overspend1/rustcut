@@ -3,9 +3,9 @@ use crate::lock::{Condvar, Mutex, caught};
 use crate::model::*;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// Which sound of a file, and what is done to it before anything plays it. The speed is not: the mixer does that.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -40,6 +40,53 @@ struct Slot {
     n: usize,
     /// None while it is made
     got: Option<Result<Arc<Pcm>, String>>,
+    /// what makes it, until that begins
+    job: Option<Job>,
+    turn: Turn,
+    /// when somebody last wanted to hear it or stood waiting for it, and when it was last wanted for the screen
+    wanted: [Option<Instant>; 2],
+    /// it is the mix of a timeline
+    line: bool,
+    told: bool,
+}
+
+type Job = Box<dyn FnOnce(&Seat) + Send>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Turn {
+    /// neither: it is not ready to begin, waits for other sounds, or is done
+    Off,
+    Waits,
+    Works,
+}
+
+/// So many sounds are made at a time. Each is an ffmpeg that reads a whole file.
+fn seats() -> usize {
+    std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 8)
+}
+
+/// One of the seats, for a sound that is being made.
+pub(super) struct Seat {
+    pub bank: Bank,
+    key: Key,
+}
+
+impl Seat {
+    /// Others have this seat while `wait` waits for them. Without that two mixes could wait for sounds that never get one.
+    pub fn aside<T>(&self, wait: impl FnOnce() -> T) -> T {
+        drop(self.turn(Turn::Off));
+        let r = wait();
+        let slots = self.turn(Turn::Waits);
+        let waits = |s: &mut HashMap<Key, Slot>| s.get(&self.key).is_some_and(|s| s.turn == Turn::Waits);
+        drop(self.bank.0.1.wait_while(slots, waits).unwrap());
+        r
+    }
+    fn turn(&self, to: Turn) -> MutexGuard<'_, HashMap<Key, Slot>> {
+        let mut slots = self.bank.0.0.lock().unwrap();
+        slots.get_mut(&self.key).into_iter().for_each(|s| s.turn = to);
+        self.bank.hire(&mut slots);
+        slots
+    }
 }
 
 /// Decoded sounds by file and what was done to them, made in the background. The sound of a compound clip is the mix of its
@@ -47,10 +94,14 @@ struct Slot {
 #[derive(Clone, Default)]
 pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar)>);
 
+/// places in `Slot::wanted`
+const HEARD: usize = 0;
+const SEEN: usize = 1;
+
 impl Bank {
     /// None while it is being decoded or when it failed. Without repairs, for a clip ask `sound`.
     pub fn get(&self, p: &Project, m: &Media, how: Heard) -> Option<Arc<Pcm>> {
-        self.start(p, m, Heard { repairs: 0, ..how }, &[])
+        self.want(p, m, Heard { repairs: 0, ..how }, &[], SEEN)
     }
 
     /// The sound a clip plays, with its repairs, at the speed of the file. With `wait` only a failed one is None.
@@ -58,26 +109,35 @@ impl Bank {
         if wait {
             return self.wait(p, m, Heard::by(c), &c.repairs, &AtomicBool::new(false)).ok();
         }
-        self.start(p, m, Heard::by(c), &c.repairs)
+        self.want(p, m, Heard::by(c), &c.repairs, SEEN)
     }
 
     /// The sound of a file as `how` says, `repairs` are those `how` was made with. `p` has the files of a timeline.
     pub(super) fn start(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair]) -> Option<Arc<Pcm>> {
+        self.want(p, m, how, repairs, HEARD)
+    }
+
+    fn want(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], why: usize) -> Option<Arc<Pcm>> {
         let key = (m.path.clone(), how);
         let mut slots = self.0.0.lock().unwrap();
-        if let Some(s) = slots.get(&key) {
+        if let Some(s) = slots.get_mut(&key) {
+            s.wanted[why] = Some(Instant::now());
             return s.got.as_ref()?.as_ref().ok().cloned();
         }
         let n = slots.values().map(|s| s.n + 1).max().unwrap_or(0);
-        slots.insert(key.clone(), Slot { n, got: None });
+        let mut wanted = [None; 2];
+        wanted[why] = Some(Instant::now());
+        let line = m.is_line();
+        slots.insert(key.clone(), Slot { n, got: None, job: None, turn: Turn::Off, wanted, line, told: false });
         drop(slots);
-        let (bank, inside) = (self.clone(), p.inside(m));
+        let inside = p.inside(m);
         let channels = m.sounds.get(how.sound as usize).map_or(2, |s| s.channels);
         let channels = if how.wide || channels == 1 { channels } else { 2 };
         let repairs = repairs.to_vec();
-        std::thread::spawn(move || {
+        let job = move |seat: &Seat| {
+            let (bank, key) = (&seat.bank, seat.key.clone());
             let made = caught(|| match &inside {
-                Some(q) => mixed(&bank, q, &key.0, how, channels, &repairs),
+                Some(q) => mixed(seat, q, &key.0, how, channels, &repairs),
                 None => decode(&key.0, how, channels, &repairs),
             });
             let r = made.unwrap_or_else(|| Err(t!("rustcut hit a bug with this file").into()));
@@ -93,10 +153,37 @@ impl Bank {
                     keep
                 });
             }
-            slots.insert(key, Slot { n, got: Some(r.map(Arc::new)) });
+            let got = Some(r.map(Arc::new));
+            slots.insert(key, Slot { n, got, job: None, turn: Turn::Off, wanted: [None; 2], line, told: false });
+            bank.hire(&mut slots);
             bank.0.1.notify_all();
-        });
+        };
+        let mut slots = self.0.0.lock().unwrap();
+        if let Some(s) = slots.get_mut(&key) {
+            s.job = Some(Box::new(job));
+            s.turn = Turn::Waits;
+        }
+        self.hire(&mut slots);
         None
+    }
+
+    /// Free seats go to what is heard or waited for, then to what is on screen, then to whoever asked first.
+    fn hire(&self, slots: &mut HashMap<Key, Slot>) {
+        while slots.values().filter(|s| s.turn == Turn::Works).count() < seats() {
+            // whoever still wants it asks again with every picture
+            let late = |t: Option<Instant>| t.is_none_or(|t| t.elapsed() > Duration::from_secs(1));
+            let next = slots.iter_mut().filter(|s| s.1.turn == Turn::Waits).min_by_key(|(_, s)| (s.wanted.map(late), s.n));
+            let Some((key, s)) = next else { return };
+            s.turn = Turn::Works;
+            match s.job.take() {
+                Some(job) => {
+                    let seat = Seat { bank: self.clone(), key: key.clone() };
+                    std::thread::spawn(move || job(&seat));
+                }
+                // it was here before and stands in `aside`
+                None => self.0.1.notify_all(),
+            }
+        }
     }
 
     /// What a timeline sounded like before its last change, to be heard until the new mix is there.
@@ -111,12 +198,32 @@ impl Bank {
         self.0.0.lock().unwrap().get(&(m.path.clone(), how))?.got.as_ref()?.as_ref().ok().cloned()
     }
 
-    /// Forget the sound of all other files, except what is being made and what an export still holds. It stays in the cache on
+    /// Forget the sound of all other files, also those that wait for their turn, except what is being made and what an export still holds. It stays in the cache on
     /// the disk.
     pub fn keep_only(&self, files: &BTreeSet<&Path>) {
         self.0.0.lock().unwrap().retain(|k, s| {
-            files.contains(k.0.as_path()) || s.got.as_ref().is_none_or(|g| g.as_ref().is_ok_and(|p| Arc::strong_count(p) > 1))
+            let used = match &s.got {
+                Some(got) => got.as_ref().is_ok_and(|p| Arc::strong_count(p) > 1),
+                None => s.job.is_none(),
+            };
+            used || files.contains(k.0.as_path())
         });
+    }
+
+    /// Try again what did not work. `lines`: also make the mixes of timelines anew, one of their files is back that was silent.
+    pub fn forget_failures(&self, lines: bool) {
+        self.0.0.lock().unwrap().retain(|_, s| s.got.as_ref().is_none_or(|g| g.is_ok() && !(lines && s.line)));
+    }
+
+    /// Sounds that failed since the last time, by the path of their file, and why.
+    pub fn news(&self) -> Vec<(PathBuf, String)> {
+        let mut slots = self.0.0.lock().unwrap();
+        let new = slots.iter_mut().filter(|(_, s)| !s.told).filter_map(|(k, s)| {
+            let e = s.got.as_ref()?.as_ref().err()?.clone();
+            s.told = true;
+            Some((k.0.clone(), e))
+        });
+        new.collect()
     }
 
     /// Block until every sound the project uses is there. As long as somebody holds them they stay.
@@ -163,4 +270,30 @@ impl Bank {
     pub fn error(&self, m: &Media, how: Heard) -> Option<String> {
         self.0.0.lock().unwrap().get(&(m.path.clone(), how))?.got.as_ref()?.as_ref().err().cloned()
     }
+}
+
+#[test]
+fn a_few_at_a_time_and_what_is_heard_goes_first() {
+    let mut s = crate::audio::tests::Studio::new("places");
+    let all: Vec<_> = (0..seats() * 4).map(|_| s.media(10.0, |i| (i * 0.05).sin() * 0.2)).collect();
+    let (p, bank) = (s.p.clone(), s.bank.clone());
+    let media = |i: usize| p.media(all[i]).unwrap();
+    let count = |turn: Turn| bank.0.0.lock().unwrap().values().filter(|s| s.turn == turn).count();
+    (0..all.len()).for_each(|i| _ = bank.get(&p, media(i), Heard::plain()));
+    let last = media(all.len() - 1);
+    bank.start(&p, last, Heard::plain(), &[]);
+    let begun = |m: &Media| bank.0.0.lock().unwrap()[&(m.path.clone(), Heard::plain())].turn != Turn::Waits;
+    while !begun(last) {
+        assert!(count(Turn::Works) <= seats());
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    let others = (0..all.len()).filter(|i| begun(media(*i))).count();
+    assert!(others <= seats() * 3, "{others} of {} went before it", all.len());
+    // another project is open: nobody needs what has not begun, and what somebody still waits for comes all the same
+    let q = p.clone();
+    let (some, waits) = (q.media(all[all.len() - 2]).unwrap().clone(), bank.clone());
+    let hand = std::thread::spawn(move || waits.wait(&q, &some, Heard::plain(), &[], &AtomicBool::new(false)).is_ok());
+    bank.keep_only(&BTreeSet::new());
+    assert!(hand.join().unwrap());
+    assert!(bank.0.0.lock().unwrap().len() < all.len());
 }
