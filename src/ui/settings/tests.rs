@@ -52,3 +52,13 @@ fn shortcuts_are_in_groups() {
     let at: Vec<_> = window::GROUPS.iter().map(|g| Action::ALL.iter().position(|a| *a == g.0).unwrap()).collect();
     assert!(at[0] == 0 && at.is_sorted(), "{at:?}");
 }
+
+#[test]
+fn a_damaged_file_is_kept_without_secrets() {
+    let full = Settings { freesound_key: "k3y".into(), proxy: "http://me:pass@host:1".into(), language: "ru".into(), ..Default::default() };
+    let text = serde_json::to_string_pretty(&full).unwrap();
+    for text in [text.clone(), text[..text.len() - 9].into(), serde_json::to_string(&full).unwrap() + "x"] {
+        let left = without_secrets(&text);
+        assert!(!left.contains("k3y") && !left.contains("pass") && left.contains("\"ru\""), "{left}");
+    }
+}

@@ -113,6 +113,27 @@ impl Item {
         Some(dir.join(self.file)).filter(|p| length(p) == self.size)
     }
 
+    /// Is it still what its authors made? Reads all of it the first time in every run, so not for the thread of the window. One
+    /// that is not is thrown away, it can be fetched again.
+    pub fn right(&self) -> bool {
+        self.right_in(&folder())
+    }
+    fn right_in(&self, dir: &Path) -> bool {
+        static SEEN: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
+        let Some(at) = self.path_in(dir) else { return false };
+        let mut seen = SEEN.lock().unwrap();
+        if seen.contains(&at) {
+            return true;
+        }
+        let right = std::fs::File::open(&at).and_then(sha256).is_ok_and(|s| s == self.sha256);
+        if right {
+            seen.push(at);
+        } else {
+            let _ = std::fs::remove_file(at);
+        }
+        right
+    }
+
     pub fn state(&self) -> State {
         self.state_in(&folder())
     }
@@ -311,6 +332,21 @@ mod tests {
         item.remove_in(&home).unwrap();
         assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0, "nothing is left there");
         assert_eq!(item.state_in(&home), State::Absent);
+        crate::media::tests::clear(&d);
+    }
+
+    #[test]
+    fn one_that_was_changed_later_is_thrown_away() {
+        let (d, home, item, from) = shop("later", None);
+        assert!(!item.right_in(&home));
+        assert!(fetch(item, &home, &from));
+        let at = item.path_in(&home).unwrap();
+        let mut bytes = std::fs::read(&at).unwrap();
+        bytes[1000] ^= 1;
+        std::fs::write(&at, &bytes).unwrap();
+        assert!(!item.right_in(&home));
+        assert_eq!(item.state_in(&home), State::Absent);
+        assert!(fetch(item, &home, &from) && item.right_in(&home));
         crate::media::tests::clear(&d);
     }
 

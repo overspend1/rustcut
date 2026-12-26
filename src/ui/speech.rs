@@ -318,14 +318,19 @@ fn heard_before(p: &Project) -> Vec<(String, usize)> {
 
 fn begin(ed: &mut Editor, st: &mut State) {
     let c = ed.settings.speech.clone();
-    let Some(path) = MODELS[model(&c)].item.path() else { return };
+    let item = MODELS[model(&c)].item;
+    let Some(path) = item.path() else { return };
     let who = if st.alone { Who::Clips(st.clips.clone()) } else { Who::Tracks(st.tracks.clone().unwrap_or_else(|| speech::speaks(&ed.p))) };
     let order = Order { who, model: path, language: c.language.clone(), card: model(&c) == 1 };
     let (prog, p, bank) = (Arc::new(Progress::default()), ed.p.clone(), ed.bank.clone());
     st.run = Some(Run { prog: prog.clone(), p: p.clone(), opened: ed.opened() });
     let keep = st.keep;
     ed.spawn_here(move || {
-        let r = speech::listen(&p, &bank, &order, &prog);
+        let r = if item.right() {
+            speech::listen(&p, &bank, &order, &prog)
+        } else {
+            Err(t!("The file that listens was damaged and is deleted. Fetch it again").into())
+        };
         Msg::Do(Box::new(move |ed| {
             let mine = |r: &mut Run| Arc::ptr_eq(&r.prog, &prog);
             let Some(run) = ed.speech.run.take_if(mine) else { return };
