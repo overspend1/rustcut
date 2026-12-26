@@ -118,6 +118,10 @@ struct Wish {
 }
 
 impl Exact {
+    /// Make those again that could not be made.
+    pub fn forget_failures(&mut self) {
+        self.have.values_mut().for_each(|h| h.1.retain(|_, s| s.tex.is_some()));
+    }
     pub fn forget(&mut self, id: Id) {
         self.have.remove(&id);
         self.making.retain(|m| m.0 != id);

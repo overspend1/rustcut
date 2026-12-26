@@ -35,8 +35,9 @@ src/
     emoji    the list of all emoji, from assets/emoji.txt
     space    what a clip has in 3D, cameras and lights as tables of values, and the ready scenes and camera moves
     put      a marked part of a file onto the timeline, three-point editing
+    file     save, load, relink     limits  how many of everything there can be, for the window and for files alike
     template  slots that others fill: a file of any shape and length in the place of another     song  another song, the cuts go to its beats
-    file     save, load, relink     away  files on other computers, out of reach until somebody says yes
+    away     files on other computers, out of reach until somebody says yes
   media/     talking to ffmpeg: probe, decode, thumbnails, cache
     spec     which frames to decode, as an ffmpeg command
     inside   what a decoder has to know about a file: its clock, its key frames, HLG, tiles
@@ -84,7 +85,8 @@ src/
     listen   the rows of a loop that listens, with the equaliser
     tracing  things that are followed: jobs, corrections, blur and names. The player marks them in preview/trace, the list is in inspector/trace
     layouts  several pictures on one canvas, clips that change places
-    files/   saving, drafts, start: the page with the last projects, their pictures are made in the background
+    shared   files that all windows write, the settings and the layout: each puts in only what it has changed
+    files/   saving, drafts, watch: which files are there and which came back, start: the page with the last projects, their pictures are made in the background
     tutorial what a new person sees first: the steps, the bubble, the dimming, and the example, which `film_tests` makes
   template.rs  the file of a template: a tar, written and read here, with limits. template/ready the ones that come with rustcut,
              template/music the songs for them, computed. The window is ui/templates.rs, the panel ui/templates/panel.rs
@@ -93,6 +95,7 @@ src/
   checkup.rs tries every decoder and encoder, for Settings > Check this computer and `rustcut check`
   crash.rs   the note that stays when the program dies without a panic, what is in it no longer allocates or locks
   update.rs  finds, checks and installs new releases, made by tools/release.sh
+  lock.rs    `Mutex` and `Condvar` for everybody: they go on after a panic. `caught` for work that somebody waits for
   fetch.rs   the large files some tools need: a table with address, size and sum, fetched after a click (ui/fetching), kept until somebody deletes them
   freesound.rs  sounds of freesound.org: asking with the key of the user, reading the answer, one file for each sound. The window is ui/library/freesound.rs, whose sound it is stays in `Media::credit`
 ```
@@ -126,7 +129,11 @@ Lower folders never use higher ones: `model` knows nothing else, `ui` may use ev
 - **Only the window speaks another language.** Projects, settings, the command line, keys of effects and what goes to ffmpeg are English everywhere, a test compares them byte by byte. So names are translated where they are drawn, not where they are defined.
 - **Project files are input from strangers.** `Project::load` checks ranges. Files reach ffmpeg only through `media::open()`, which takes kinds of files that stand for themselves. A path on another computer waits for a yes to that computer (`model/away.rs`), until then no system can open it.
 - **Saving is automatic.** `ui/files/saver.rs` is the only thread that writes projects: into their file once they have one, into `autosave/` before that. A lock file per draft and per open project tells windows apart, the system frees it after a crash. `tools/crash.sh` proves it with kill -9.
+- **After a panic the project file is left alone.** `Editor::after_a_bug` takes back what that picture did to the project, and until somebody saves on purpose every change goes into a draft beside it (`Work::apart`). The next start offers both.
+- **A few sounds are decoded at a time** (`hire` in audio/bank.rs), what is heard or waited for goes first. Who waits for other sounds while one is being made does that in `Seat::aside`, or all seats wait for each other.
 - **Whoever writes a project into a file writes `p.packed()`.** Effects only know the number of their LUT, `packed` puts the tables beside them.
+- **What can be made can be saved.** `Editor::commit` sends every step through `Project::as_saved`, the same `check` that opens a file. A list that gets too long is refused there with the sentence in `limits.rs`, so opening never drops what the window took.
+- **A project is left in one place:** `Editor::leave_project` names every field of the editor, also those that stay.
 - **New fields in saved structs** need `#[serde(default)]`, so older projects still open.
 - **Finished files replace old ones by rename.** A failed save or export leaves the old file alone.
 

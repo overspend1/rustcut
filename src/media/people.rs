@@ -52,6 +52,8 @@ struct Film {
     shown: Option<(usize, Arc<People>)>,
     stopped: bool,
     failed: Option<String>,
+    /// what is known from earlier is still being read
+    opening: bool,
 }
 
 /// These pictures of a file are wanted, from `now` on first.
@@ -77,7 +79,7 @@ static SHOP: Mutex<Shop> = Mutex::new(Shop { films: None, waiting: vec![], wishe
 static NEWS: Condvar = Condvar::new();
 
 fn shop() -> MutexGuard<'static, Shop> {
-    SHOP.lock().unwrap_or_else(|e| e.into_inner())
+    SHOP.lock().unwrap()
 }
 
 pub enum Seen {
@@ -122,11 +124,7 @@ impl Film {
             dur: m.dur,
         };
         let count = if m.still { 1 } else { usize::MAX };
-        let mut f = Film { spec, file: None, end: 0, at: vec![], count, shown: None, stopped: false, failed: None };
-        if let Err(e) = f.open() {
-            f.failed = Some(plain(&e));
-        }
-        f
+        Film { spec, file: None, end: 0, at: vec![], count, shown: None, stopped: false, failed: None, opening: true }
     }
 
     /// Take what is there from an earlier time.
@@ -228,7 +226,24 @@ impl Film {
 
 impl Shop {
     fn film(&mut self, m: &Media) -> &mut Film {
-        self.films.get_or_insert_default().entry(m.path.clone()).or_insert_with(|| Film::new(m))
+        self.films.get_or_insert_default().entry(m.path.clone()).or_insert_with(|| {
+            let mut new = Film::new(m);
+            // for an hour of video that is a file of gigabytes to go through
+            std::thread::spawn(move || {
+                new.failed = new.open().err().map(|e| plain(&e));
+                new.opening = false;
+                let mut s = shop();
+                if let Some(old) = s.films.as_mut().and_then(|f| f.get_mut(&new.spec.path)).filter(|f| f.opening) {
+                    new.stopped = old.stopped;
+                    *old = new;
+                }
+                if here() {
+                    s.begin();
+                }
+                NEWS.notify_all();
+            });
+            Film::new(m)
+        })
     }
     /// The picture to look at next.
     fn next(&self) -> Option<(PathBuf, usize)> {
@@ -238,7 +253,7 @@ impl Shop {
         let waiting = self.waiting.iter().map(|w| (w, true));
         let (here, later): (Vec<_>, Vec<_>) = self.wishes.iter().map(|w| (w, false)).partition(|w| w.0.now.is_some());
         waiting.chain(here).chain(later).find_map(|(w, must)| {
-            let f = self.films.as_ref()?.get(&w.path).filter(|f| f.failed.is_none() && (must || !f.stopped))?;
+            let f = self.films.as_ref()?.get(&w.path).filter(|f| f.failed.is_none() && !f.opening && (must || !f.stopped))?;
             let part = f.part(w.part);
             let now = w.now.unwrap_or(0).clamp(*part.start(), *part.end());
             (now..=*part.end()).chain(*part.start()..now).find(|k| !f.known(*k)).map(|k| (w.path.clone(), k))
@@ -268,8 +283,17 @@ fn here() -> bool {
     cfg!(test) || PEOPLE.path().is_some()
 }
 
+/// Stay until it is known what was found in this file earlier.
+pub fn people_open(m: &Media) {
+    let mut s = shop();
+    while s.film(m).opening {
+        s = NEWS.wait_timeout(s, Duration::from_millis(300)).unwrap_or_else(|e| e.into_inner()).0;
+    }
+}
+
 /// Stay until all of a part was looked at. `on` hears how many pictures are done and says whether to go on.
 pub fn people_finish(m: &Media, part: (f64, f64), on: impl Fn(usize) -> bool) {
+    people_open(m);
     let ready = people_ready();
     let mut s = shop();
     let f = s.film(m);
@@ -328,6 +352,10 @@ pub fn people_going(m: &Media, part: (f64, f64)) -> Going {
     let all = f.part(part).count();
     let done = f.part(part).filter(|k| f.known(*k)).count();
     Going { done, all, nobody: done == all && f.nobody(part), stopped: f.stopped, failed: broken.or(f.failed.clone()) }
+}
+
+pub(super) fn forget_films() {
+    shop().films.iter_mut().for_each(|f| f.retain(|_, f| f.failed.is_none()));
 }
 
 /// Stop looking at this file, or go on. An export that waits for it goes on in any case.
@@ -392,12 +420,17 @@ fn look(net: &mut Net, path: &Path, first: usize) -> Result<(), String> {
     for k in begin.. {
         let mut rgb = vec![0u8; w * h * 3];
         if pipe.read_exact(&mut rgb).is_err() {
-            // The end of the file. Nothing at all is one that can not be read
-            let mut s = shop();
-            if let Some(f) = s.films.as_mut().and_then(|f| f.get_mut(path)) {
+            let whole = child.wait().is_ok_and(|s| s.success());
+            done = match () {
+                _ if k == 0 => Err(t!("there are no pictures in it that can be read").into()),
+                _ if !whole && k > begin => Err(t!("it could not be read to its end").into()),
+                _ => Ok(()),
+            };
+            if done.is_ok()
+                && let Some(f) = shop().films.as_mut().and_then(|f| f.get_mut(path))
+            {
                 f.count = f.count.min(k);
             }
-            done = if k == 0 { Err(t!("there are no pictures in it that can be read").into()) } else { Ok(()) };
             break;
         }
         let small = Small::new(&rgb, w, h);

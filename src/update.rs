@@ -937,7 +937,8 @@ pub mod tests {
     fn nobody_is_led_away_from_https() {
         let good = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nevil";
         let (other, asked) = server(vec![good.into()]);
-        let (first, _) = server(vec![format!("HTTP/1.1 302 Found\r\nLocation: {other}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")]);
+        let (first, _) =
+            server(vec![format!("HTTP/1.1 302 Found\r\nLocation: {other}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")]);
         assert!(once(&format!("{first}/x"), None, MOST, &GO_ON).is_err());
         assert_eq!(asked.join().unwrap(), 0, "the other address was never asked");
     }

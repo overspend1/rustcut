@@ -14,11 +14,14 @@ enum Job {
     Flush(Sender<()>),
     /// nothing is worth keeping any more
     Forget,
+    /// what was kept so far is for the next start
+    Leave,
 }
 
 pub type Written = (Work, Result<(), String>);
 
-/// Writes projects in the background: into their own file, or into the autosave folder until it has one or can not be written.
+/// Writes projects in the background: into their own file, or into the autosave folder until it has one, when that can not be
+/// written, or when it shall stay as it is (`Work::apart`).
 /// One thread does all writes, so an old state never lands on top of a newer one.
 pub struct Saver {
     tx: Sender<Job>,
@@ -33,6 +36,10 @@ impl Known {
     /// What is in the file now is ours. None: whatever is there may be written over.
     pub fn set(&self, path: Option<&Path>) {
         *self.0.lock().unwrap() = path.and_then(|p| Some((p.into(), content(p)?)));
+    }
+    /// The file has another name now.
+    pub fn moved(&self, to: &Path) {
+        self.0.lock().unwrap().iter_mut().for_each(|k| k.0 = to.into());
     }
     /// Has somebody else written into this file?
     pub fn foreign(&self, path: &Path) -> bool {
@@ -76,13 +83,18 @@ impl Saver {
                         slot.take().map(Slot::remove);
                         continue;
                     }
+                    Ok(Job::Leave) => {
+                        (waiting, slot) = (None, None);
+                        continue;
+                    }
                     Ok(Job::Flush(reply)) => Some(reply),
                     Err(RecvTimeoutError::Timeout) => None,
                     Err(RecvTimeoutError::Disconnected) => return,
                 };
                 if let Some((w, ..)) = waiting.take() {
                     let mut r = Ok(());
-                    if let Some(path) = &w.path {
+                    let file = w.path.as_ref().filter(|_| !w.apart);
+                    if let Some(path) = file {
                         if known.foreign(path) {
                             r = Err(t!(CHANGED).into());
                         } else {
@@ -99,7 +111,7 @@ impl Saver {
                             }
                         }
                     }
-                    if w.path.is_some() && r.is_ok() {
+                    if file.is_some() && r.is_ok() {
                         slot.take().map(Slot::remove);
                     } else {
                         if slot.is_none() {
@@ -133,6 +145,9 @@ impl Saver {
     }
     pub fn forget(&self) {
         let _ = self.tx.send(Job::Forget);
+    }
+    pub fn leave(&self) {
+        let _ = self.tx.send(Job::Leave);
     }
     /// blocks until everything given to `keep` or `forget` has happened
     pub fn flush(&self) {

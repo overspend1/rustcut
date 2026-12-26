@@ -122,18 +122,27 @@ impl Project {
     }
 
     pub fn load(path: &Path) -> Result<Project, String> {
+        Project::load_and_tell(path).map(|r| r.0)
+    }
+
+    /// The project in a file, and what had to be left out of it.
+    pub fn load_and_tell(path: &Path) -> Result<(Project, Vec<String>), String> {
         // whoever opened it has gone to this computer already
         away::computer(path).iter().for_each(|c| away::allow(c));
         let text = std::fs::read_to_string(path).map_err(|e| tf!("could not open {}: {e}", path.display()))?;
-        let mut p = Project::read(&text, &path.display().to_string())?;
+        let (mut p, lost) = Project::read_and_tell(&text, &path.display().to_string())?;
         if let Some(dir) = path.parent() {
             p.relink(dir);
         }
-        Ok(p)
+        Ok((p, lost))
     }
 
     /// the text of a project file that is called `name`
     pub fn read(text: &str, name: &str) -> Result<Project, String> {
+        Project::read_and_tell(text, name).map(|r| r.0)
+    }
+
+    fn read_and_tell(text: &str, name: &str) -> Result<(Project, Vec<String>), String> {
         let newer = |v: &serde_json::Value| v["version"].as_u64().is_some_and(|v| v > VERSION as u64);
         let mut p: Project = numbers(text).map_err(|e| {
             if serde_json::from_str(text).is_ok_and(|v| newer(&v)) {
@@ -141,10 +150,10 @@ impl Project {
             }
             tf!("{} is not a rustcut project: {e}", name)
         })?;
-        p.check().map_err(|e| if e == NEWER { e } else { format!("{name} {e}") })?;
+        let lost = p.check_and_tell().map_err(|e| if e == NEWER { e } else { format!("{name} {e}") })?;
         // more is only written for older versions, see `save`
         p.version = if p.open == 0 { 1 } else { LINES };
-        Ok(p)
+        Ok((p, lost))
     }
 
     /// Projects come from strangers. Repair what can be repaired, refuse the rest.
@@ -155,11 +164,9 @@ impl Project {
         }
         let ok = |x: f64, lo: f64, hi: f64| x.is_finite() && x >= lo && x <= hi;
         // what is said about a timeline is counted anew below
-        let mut bad = p
-            .media
-            .iter()
-            .filter(|m| !m.is_line())
-            .any(|m| !ok(m.dur, 0.0, 1e7) || (m.video && (m.w == 0 || m.h == 0 || m.w > 32768 || m.h > 32768)));
+        p.media.iter_mut().filter(|m| !m.is_line()).for_each(|m| m.dur = m.dur.max(0.0).min(MOST_SECONDS));
+        let mut bad =
+            p.media.iter().filter(|m| !m.is_line()).any(|m| m.video && ![m.w, m.h].iter().all(|x| (1..=SAVED_PIXELS).contains(x)));
         p.media.iter_mut().for_each(|m| m.parts.retain(|x| ok(x.from, 0.0, 1e7) && ok(x.to, x.from, 1e7)));
         p.media.iter_mut().for_each(|m| m.beats.tidy());
         p.media.iter_mut().filter(|m| !m.matrix.is_empty()).for_each(|m| m.matrix = matrix(&m.matrix).into());
@@ -202,7 +209,7 @@ impl Project {
         let mut bad = p.fps.den == 0 || !ok(p.fps.f64(), 1.0, 480.0) || !(16..=16384).contains(&p.w) || !(16..=16384).contains(&p.h);
         let mut top = 0;
         p.master.limit();
-        if let Some((most, _)) = p.script.char_indices().nth(200_000) {
+        if let Some((most, _)) = p.script.char_indices().nth(LETTERS_MOST.most) {
             p.script.truncate(most);
         }
         p.shutter = p.shutter.clamp(0.0, 360.0);
@@ -265,7 +272,7 @@ impl Project {
                 c.tidy_takes(files);
                 bad |= !(-FAR..FAR).contains(&c.done);
                 c.marks.retain(|m| (-FAR..FAR).contains(&m.t) && (0..FAR).contains(&m.len));
-                c.marks.truncate(200_000);
+                c.marks.truncate(MARKS_MOST.most);
                 c.tidy_said();
                 c.opening.iter_mut().for_each(|h| h.tidy(files));
                 tidy_effects(&mut c.effects);

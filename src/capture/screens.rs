@@ -200,20 +200,39 @@ mod system {
         }
     }
 
-    /// Ends the program when rustcut does, however that happens: nothing may go on recording after a crash.
-    pub fn together(child: &Child) {
-        static JOB: OnceLock<isize> = OnceLock::new();
-        // SAFETY: the limits are as long as they say, and a job that could not be made is refused by the next call
-        let job = *JOB.get_or_init(|| unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 144 bytes, its flags are the fifth word: kill on close
-            let mut limits = [0u32; 36];
-            limits[4] = 0x2000;
-            SetInformationJobObject(job, 9, limits.as_ptr().cast(), size_of_val(&limits) as u32);
-            job
+    /// JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    #[repr(C)]
+    #[derive(Default)]
+    struct Limits {
+        times: [i64; 2],
+        flags: u32,
+        sizes: [usize; 2],
+        processes: u32,
+        affinity: usize,
+        classes: [u32; 2],
+        counted: [u64; 6],
+        memory: [usize; 4],
+    }
+    const _: () = assert!(size_of::<Limits>() == 144);
+
+    /// Ends the program when rustcut does, however that happens: nothing may go on recording after a crash. The system closes
+    /// the job with our process, and ends all that is in it. False when Windows refuses: then the program ends when it next
+    /// writes into its pipe, as on the other systems.
+    pub fn together(child: &Child) -> bool {
+        static JOB: OnceLock<Option<isize>> = OnceLock::new();
+        let job = *JOB.get_or_init(|| {
+            const KILL_ON_CLOSE: u32 = 0x2000;
+            const EXTENDED: i32 = 9;
+            let limits = Limits { flags: KILL_ON_CLOSE, ..Default::default() };
+            // SAFETY: no name and no rights are allowed, and `limits` is what this class of information looks like
+            unsafe {
+                let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                let set = SetInformationJobObject(job, EXTENDED, (&raw const limits).cast(), size_of::<Limits>() as u32);
+                (job != 0 && set != 0).then_some(job)
+            }
         });
-        // SAFETY: the handle belongs to `child`, which lives
-        unsafe { AssignProcessToJobObject(job, std::os::windows::io::AsRawHandle::as_raw_handle(child)) };
+        // SAFETY: the job stays open as long as we live, the program as long as `child`
+        job.is_some_and(|j| unsafe { AssignProcessToJobObject(j, std::os::windows::io::AsRawHandle::as_raw_handle(child)) } != 0)
     }
 }
 
@@ -313,7 +332,9 @@ mod system {
     }
 
     /// Nothing to do: what we start here writes to a pipe, and ends with it.
-    pub fn together(_: &Child) {}
+    pub fn together(_: &Child) -> bool {
+        true
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -342,5 +363,7 @@ mod system {
         }
     }
 
-    pub fn together(_: &Child) {}
+    pub fn together(_: &Child) -> bool {
+        true
+    }
 }

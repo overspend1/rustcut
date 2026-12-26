@@ -30,7 +30,7 @@ pub fn watch(ctx: &egui::Context) {
 }
 
 fn note(what: String, place: String) {
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut seen = SEEN.lock().unwrap();
     // one that comes back with every picture is one
     if seen.len() < 10 && !seen.iter().any(|s| s.1 == place) {
         seen.push((what, place));
@@ -64,8 +64,10 @@ fn issue(report: &str) -> String {
 }
 
 pub fn show(ed: &mut Editor, ctx: &egui::Context) {
-    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let before = BEFORE.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|_| seen.is_empty());
+    let seen = SEEN.lock().unwrap().clone();
+    // what is left of the work goes first, two questions at once are one too many
+    let busy = ed.files.asks() && !ed.files.start.open;
+    let before = BEFORE.lock().unwrap().clone().filter(|_| seen.is_empty() && !busy);
     if seen.is_empty() && before.is_none() {
         return;
     }
@@ -109,8 +111,8 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     });
     if r.should_close() {
         match before {
-            Some(_) => *BEFORE.lock().unwrap_or_else(|e| e.into_inner()) = None,
-            None => SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear(),
+            Some(_) => *BEFORE.lock().unwrap() = None,
+            None => SEEN.lock().unwrap().clear(),
         }
     }
 }
