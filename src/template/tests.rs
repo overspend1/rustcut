@@ -106,6 +106,20 @@ fn effects_and_followers_keep_their_size() {
 }
 
 #[test]
+fn the_detached_sound_ends_with_a_short_file() {
+    let (mut p, id) = one(1920, 1080, |_| {});
+    // of 1.5 seconds: the picture is made slower, a sound that began later in the file has less of it left
+    p.media.push(Media { audio: true, ..film(2, 1920, 1080, 1.5) });
+    let kind = p.clip(id).unwrap().kind.clone();
+    p.clip_mut(id).unwrap().group = Some(9);
+    let track = p.add_track(TrackKind::Audio);
+    p.tracks[track].clips.push(Clip { group: Some(9), ..Clip::new(60, kind, 0, 300) });
+    p.fill(id, 2).unwrap();
+    let c = p.clip(60).unwrap();
+    assert!(p.fps.secs(c.len) <= c.run_to(1.5) + 0.05 && c.len > 30, "{} frames of {} s", c.len, c.run_to(1.5));
+}
+
+#[test]
 fn short_files_are_slower_or_begin_again() {
     let shown = |dur: f64, change: &dyn Fn(&mut Clip)| {
         let (mut p, id) = one(1920, 1080, change);
