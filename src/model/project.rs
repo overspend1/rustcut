@@ -304,7 +304,7 @@ impl Project {
             c.len = c.len.min(most.saturating_add(2));
         }
         self.markers.iter_mut().for_each(|m| (m.t, m.len) = (f(m.t), f(m.len)));
-        self.range = self.range.map(|(a, b)| (f(a), f(b)));
+        self.range = self.range.map(|(a, b)| (f(a), f(b).max(f(a) + 1)));
     }
 }
 

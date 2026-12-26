@@ -365,6 +365,9 @@ fn loudness_over_time() {
     near(c.whole[150], -20.0, 0.1);
     near(c.whole[399], c.total.lufs, 0.1);
     near(c.total.lufs, -22.6, 0.15); // the mean power of both halves
+    let mut g = Gauge::default();
+    g.push(&(0..SR).map(|i| [if i % 48 < 24 { 200.0 } else { -200.0 }; 2]).collect::<Vec<Frame>>());
+    assert!(g.course().whole[9] > 40.0, "far louder than anything anybody can listen to");
 }
 
 #[test]

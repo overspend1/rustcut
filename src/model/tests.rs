@@ -2946,6 +2946,36 @@ fn a_place_in_a_template_that_never_ends_takes_a_file() {
 }
 
 #[test]
+fn a_file_with_the_largest_numbers_there_are() {
+    let (p, ids) = setup();
+    let key = |t, v| Key { t, v, ease: Ease::Linear };
+    let wild = Anim { v: f32::INFINITY, keys: vec![key(0, f32::MAX), key(10, -f32::MAX)], after: After::Continue };
+    let mut p = Project { tracks: p.tracks.clone(), ..p };
+    let c = p.clip_mut(ids[0]).unwrap();
+    for (n, id) in [(0, u64::MAX), (1, 1), (2, 1)] {
+        c.masks.push(Mask::new(id, if n == 0 { Form::Bubble } else { Form::Ellipse }, [0.5; 2]));
+        for v in ["width", "angle"] {
+            c.masks[n].values.insert(v.into(), vec![wild.clone()]);
+        }
+    }
+    [Param::X, Param::Scale, Param::Rotation].map(|k| c.params.insert(k, wild.clone()));
+    p.check().unwrap();
+    let c = p.clip(ids[0]).unwrap();
+    assert_eq!(c.masks.iter().map(|m| m.id).collect::<BTreeSet<_>>().len(), 3);
+    for t in [0.0, 5.0, 10.0, 1e6] {
+        assert!([Param::X, Param::Scale, Param::Rotation].iter().all(|k| c.get(*k, t).is_finite()), "{t}");
+        assert_eq!(c.masks_at(t).len(), 3);
+    }
+}
+
+#[test]
+fn a_range_of_one_frame_survives_fewer_frames_a_second() {
+    let mut p = Project { fps: Fps::nearest(240.0), range: Some((0, 1)), ..Default::default() };
+    p.set_fps(Fps::nearest(24.0));
+    assert_eq!(p.range, Some((0, 1)));
+}
+
+#[test]
 fn a_point_of_a_curve_stays_between_its_neighbours() {
     let at = |xs: [f64; 3], to| beside(&xs.map(|x| (x, 1.0, Ease::Linear)).to_vec(), 1, to);
     assert_eq!((at([0.0, 0.5, 1.0], 0.7), at([0.0, 0.5, 1.0], 3.0), at([0.0, 0.5, 1.0], -3.0)), (0.7, 0.995, 0.005));

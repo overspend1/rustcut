@@ -607,12 +607,13 @@ impl Mask {
 pub(super) fn tidy_masks(all: &mut Vec<Mask>) {
     all.truncate(MASKS_MOST.most);
     let mut seen = std::collections::BTreeSet::new();
+    let mut next = all.iter().map(|m| m.id).filter(|id| *id < FAR as Id).max().unwrap_or(0) + 1;
     for m in all.iter_mut() {
         m.path.truncate(CORNERS_MOST.most);
         m.stick = m.stick.filter(|s| s.sane());
         m.values.values_mut().for_each(|v| v.truncate(4));
-        while m.id == 0 || !seen.insert(m.id) {
-            m.id = seen.last().map_or(1, |id| id.checked_add(1).unwrap_or(1));
+        if m.id == 0 || m.id >= FAR as Id || !seen.insert(m.id) {
+            (m.id, next) = (next, next + 1);
         }
     }
 }

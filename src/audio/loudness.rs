@@ -129,7 +129,7 @@ impl Gauge {
                     return f32::NEG_INFINITY;
                 }
                 let gate = lufs(all / n as f64) - 10.0;
-                let (n, all) = sum(((gate + 70.0) * 10.0).max(0.0) as usize);
+                let (n, all) = sum(((gate + 70.0) * 10.0).clamp(0.0, 999.0) as usize);
                 lufs(all / n as f64) as f32
             })
             .collect();

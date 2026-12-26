@@ -250,7 +250,7 @@ impl Trail {
                 (sum, all) = (sum + g * way[i] as f64, all + g);
             }
             let here = mids[k as usize][a] + (mids[(k as usize + 1).min(mids.len() - 1)][a] - mids[k as usize][a]) * k.fract() as f32;
-            ((sum / all) as f32).clamp(here - 0.38 * view[a], here + 0.38 * view[a])
+            (if all > 0.0 { (sum / all) as f32 } else { here }).clamp(here - 0.38 * view[a], here + 0.38 * view[a])
         }))
     }
 }

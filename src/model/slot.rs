@@ -1,3 +1,4 @@
+use super::keyframe::MOST_VALUE;
 use crate::model::*;
 
 /// The address of one number of a clip. Everything that can have keyframes has one, so code that works on slots
@@ -72,9 +73,9 @@ impl Slot {
     pub(super) fn limit(self, v: f32) -> f32 {
         let i = self.info();
         match self {
-            Slot::Clip(Param::X | Param::Y | Param::Z | Param::Time | Param::Scale | Param::Rotation) => v,
-            // curves that overshoot must not turn a sound around or crop less than nothing
             _ if v.is_nan() => i.default,
+            Slot::Clip(Param::X | Param::Y | Param::Z | Param::Time | Param::Scale | Param::Rotation) => v.clamp(-MOST_VALUE, MOST_VALUE),
+            // curves that overshoot must not turn a sound around or crop less than nothing
             _ => v.clamp(i.min, i.max),
         }
     }

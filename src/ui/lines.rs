@@ -235,7 +235,7 @@ impl Editor {
         self.lines.painting = true;
         self.exact.get_mut().forget(id);
         let paint = self.painter();
-        self.spawn(move || {
+        self.spawn_here(move || {
             let t = paint(Box::new(move |r| pictures(r, &q, dur)));
             Msg::Do(Box::new(move |ed| {
                 let mut strip = t.map(|t| Strip::new(&ed.ctx, &t));

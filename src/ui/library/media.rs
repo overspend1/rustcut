@@ -21,7 +21,8 @@ struct View {
     sort: Sort,
     filter: String,
     details: Option<Id>,
-    remove: Option<Id>,
+    /// and the project it is in, see `Editor::opened`
+    remove: Option<(usize, Id)>,
 }
 
 #[derive(Clone, Copy)]
@@ -69,7 +70,7 @@ pub fn bin(ed: &mut Editor, ui: &mut Ui, sound: bool) {
         Some(Do::Source(m)) => ed.source_open(m, None),
         Some(Do::Details(m)) => view.details = Some(m),
         Some(Do::Remove(m)) if m == ed.p.open => ed.say("This timeline is open. Go to another one to remove it"),
-        Some(Do::Remove(m)) if ed.p.uses(m) > 0 => view.remove = Some(m),
+        Some(Do::Remove(m)) if ed.p.uses(m) > 0 => view.remove = Some((ed.opened(), m)),
         Some(Do::Remove(m)) => {
             // a file is still on the disk, but a timeline is work that is nowhere else. Nothing is lost, so nobody is asked
             let line = ed.p.media(m).filter(|m| m.is_line()).map(|m| m.shown().to_string());
@@ -414,7 +415,7 @@ fn next(p: &Project, media: Id, head: i64) -> Option<(i64, Id)> {
 }
 
 fn confirm(ed: &mut Editor, view: &mut View) {
-    let Some(m) = view.remove.and_then(|id| ed.p.media(id)).cloned() else {
+    let Some(m) = view.remove.filter(|r| r.0 == ed.opened()).and_then(|r| ed.p.media(r.1)).cloned() else {
         view.remove = None;
         return;
     };
