@@ -19,7 +19,6 @@ pub struct Strip {
     same: Vec<usize>,
     /// seconds after which the file begins again
     pub round: Option<f64>,
-    /// the average of each picture
     colors: Vec<Color32>,
 }
 
@@ -28,7 +27,7 @@ const COLUMNS: usize = 10;
 impl Strip {
     pub fn new(ctx: &egui::Context, t: &Thumbs) -> Strip {
         let (w, h) = (t.w as usize, t.h as usize);
-        // a single picture must not have empty ones next to it, they would show at its edge
+        // no empty cells next to a single picture, they would show at its edge
         let columns = t.frames.len().clamp(1, COLUMNS);
         let rows = t.frames.len().div_ceil(COLUMNS);
         let mut px = vec![0u8; w * columns * h * rows * 4];
@@ -145,7 +144,7 @@ impl Exact {
     }
 }
 
-/// The roundest number from `a` to `b`, so that zooming and scrolling ask for the same moments again and again.
+/// The roundest number from `a` to `b`, so zooming and scrolling ask for the same moments.
 fn roundest(a: f64, b: f64) -> f64 {
     let steps = (-10..=16).rev().map(|n| 2f64.powi(n));
     steps.map(|s| (b / s).floor() * s).find(|t| *t >= a).unwrap_or(a)
@@ -280,7 +279,7 @@ impl Tiles<'_> {
     }
 }
 
-/// The average colour, strong ones count more: the mean of a whole picture is nearly always a muddy grey.
+/// The average colour, strong ones count more.
 fn average(rgba: &[u8]) -> Color32 {
     let mut sum = [0u32; 4];
     for p in rgba.chunks(4).step_by(3) {

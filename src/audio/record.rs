@@ -138,7 +138,6 @@ pub fn listen(id: &str, tape: &Tape, player: &Player) -> Result<Open, String> {
             move |data: &[T], info: &cpal::InputCallbackInfo| {
                 let get = |v: T| <f32 as cpal::FromSample<T>>::from_sample_(v);
                 block.clear();
-                // of a mixer with many inputs the first two
                 block.extend(data.chunks_exact(channels).map(|v| [get(v[0]), get(v[(channels > 1) as usize])]));
                 let t = info.timestamp();
                 let late = t.callback.checked_duration_since(t.capture).unwrap_or_default().min(Duration::from_millis(500));
@@ -248,9 +247,7 @@ struct Inner {
     hole: usize,
     /// that has happened in this recording
     slow: bool,
-    /// samples since the recording began
     count: i64,
-    /// loudest of the recording
     top: Frame,
     marks: Marks,
     /// kept for measuring the delay, with the clock of the sound card
@@ -297,7 +294,7 @@ impl Clock {
         if off - now < -Self::HOLE {
             return (0, len);
         }
-        // the best cards are off by 10 in a million, bad ones by 200
+        // cards are off by up to 200 in a million, so the correction per block is capped
         let most = 0.0005 * len as f64 / rate;
         self.now = Some(now + (off - now).clamp(-most, most));
         if self.early.len() < 1000 {
@@ -361,7 +358,6 @@ pub struct Listening {
     pub lost: Option<String>,
 }
 
-/// a recording that goes on
 pub struct Recording {
     pub path: PathBuf,
     tape: Tape,
@@ -369,7 +365,6 @@ pub struct Recording {
     trouble: Option<String>,
 }
 
-/// a recording that is finished
 #[derive(Debug, PartialEq)]
 pub struct Finished {
     pub path: PathBuf,
@@ -585,7 +580,6 @@ pub fn free_names<const N: usize>(dir: &Path, all: [(&str, &str); N]) -> Result<
     Ok(all.map(|(name, ext)| dir.join(format!("{name} {n}{UNFINISHED}{ext}"))))
 }
 
-/// give a recording its final name
 pub fn finished(path: &Path) -> Result<PathBuf, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy().replace(UNFINISHED, ".");
     let mut to = path.with_file_name(&name);
@@ -703,7 +697,6 @@ pub fn measure_delay(tape: &Tape, player: &Player) -> Result<f64, String> {
     let rate = tape.lock().rate.max(1) as f64;
     let out = player.also_at().ok_or(t!("The whistle could not be played."))? as f64;
     let (from, _) = marks.start().ok_or(t!("Nothing came from the microphone."))?;
-    // to the clock of the project
     let step = rate / SR as f64;
     let at = |i: usize| {
         let (k, x) = ((i as f64 * step) as usize, (i as f64 * step).fract() as f32);
@@ -777,7 +770,6 @@ pub(super) mod tests {
     use super::*;
 
     impl Tape {
-        /// a microphone that a test speaks into
         pub fn fake(rate: u32, mono: bool) -> Tape {
             let t = Tape::default();
             (t.lock().rate, t.lock().mono) = (rate, mono);
@@ -786,7 +778,6 @@ pub(super) mod tests {
         pub fn speak(&self, block: &[Frame], late: f64, at: Option<f64>) {
             self.take(block, late, at, 0.0, 0.0);
         }
-        /// `when` on the clock of the system
         pub fn heard(&self, block: &[Frame], when: f64) {
             self.take(block, 0.0, None, 0.0, when);
         }
@@ -797,12 +788,9 @@ pub(super) mod tests {
 
     #[test]
     fn sound_stays_with_the_pictures_for_hours() {
-        // three hours, a card that counts 80 in a million too fast or too slow, in lumps of 10 ms that come up to 15 ms late,
-        // the first one 0.7 s after the pictures. In the second hour nothing plays for a minute, and then nothing is sent
         for ppm in [80.0, -150.0, 0.0] {
             let (rate, real) = (48000u32, 48000.0 * (1.0 + ppm / 1e6));
             let mut c = Clock { zero: 1000.0, early: vec![], now: None };
-            // where in the file a moment has gone: (second it was heard, sample)
             let (mut count, mut seen, mut heard) = (0i64, vec![], 0i64);
             while (heard as f64) < 3.0 * 3600.0 * real {
                 let at = 0.7 + heard as f64 / real;
@@ -819,9 +807,7 @@ pub(super) mod tests {
                 count += len;
             }
             let (whole, first) = c.result(count, rate);
-            // cards differ by less than the 21 in a million between two whole rates only by chance
             assert!((whole as f64 - real).abs() < 0.8, "{whole} for {real}");
-            // the lumps are 7.5 ms late on average
             let off = seen
                 .iter()
                 .map(|(at, n)| first + *n as f64 / whole as f64 - at - 0.0075)
@@ -833,7 +819,6 @@ pub(super) mod tests {
 
     #[test]
     fn a_busy_moment_makes_no_hole() {
-        // a thread that did not run for 0.4 s gets everything at once: what was taken for a hole goes again
         let mut c = Clock { zero: 0.0, early: vec![], now: None };
         let mut count = 0i64;
         for k in 0..2000i64 {
@@ -843,7 +828,6 @@ pub(super) mod tests {
             count += (silence + 480 - skip) as i64;
         }
         assert!((count as f64 / 48000.0 - 20.0).abs() < 0.26, "{count}");
-        // sound from before the start is not in the file, and a late start is silence
         assert_eq!(Clock { zero: 5.0, early: vec![], now: None }.fit(4.995, 0, 480, 48000.0), (0, 240));
         assert_eq!(Clock { zero: 5.0, early: vec![], now: None }.fit(5.5, 0, 480, 48000.0), (24000, 0));
     }
@@ -860,7 +844,6 @@ pub(super) mod tests {
         wav.push(&vec![[0.5; 2]; 48000]).unwrap();
         wav.finish().unwrap();
         assert!((crate::media::probe(&path).unwrap().dur - 18000.0).abs() < 0.001);
-        // and the last second can be found
         let mut c = crate::media::ffmpeg();
         c.args(["-ss", "17999.5", "-i"]).arg(&path).args(["-f", "s16le", "-"]).stdout(std::process::Stdio::piped());
         let end = c.output().unwrap().stdout;
@@ -878,14 +861,12 @@ pub(super) mod tests {
         assert_eq!(rec.trouble(), None);
         speak(50);
         assert_eq!(rec.trouble().as_deref(), Some("The disk is too slow to keep up with the sound."));
-        // the disk is back: what did not fit is silence, so all that follows is where it belongs
         let got = rx.try_iter().count();
         assert_eq!(got, PATIENCE * 10);
         tape.lock().behind.store(0, Relaxed);
         speak(1);
         assert!(matches!(rx.try_recv(), Ok(Piece::Sound(5000, b)) if b.len() == 100));
         assert_eq!(tape.lock().count, PATIENCE as i64 * 1000 + 5100);
-        // a file that is not closed in time is not whole, nor is one whose writer is gone
         assert!(closed(&rec.done, Duration::from_millis(5)).unwrap().contains("slow"));
         drop(say);
         assert!(closed(&rec.done, Duration::from_millis(5)).unwrap().contains("bug"));

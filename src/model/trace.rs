@@ -1,5 +1,4 @@
-//! Something in the pictures of a file that was followed through them, and what goes along with it. How it is found is in
-//! media/trace.rs. It belongs to the file and counts in its pictures, so cuts, speed and copies of a clip change nothing about it.
+//! A thing followed through the pictures of a file, and what goes along with it. How it is found is in media/trace.rs.
 use super::match_frame::EARLY;
 use super::plane::{self, Mat};
 use crate::model::*;
@@ -11,7 +10,6 @@ use std::sync::Arc;
 /// picture and 0.5 its edge.
 pub type Quad = [[f32; 2]; 4];
 
-/// where the thing is in one picture
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Sight {
     pub at: Quad,
@@ -27,7 +25,6 @@ pub const DOUBTFUL: f32 = 0.5;
 #[serde(try_from = "Packed", into = "Packed")]
 pub struct Trail {
     pub fps: Fps,
-    /// number of the first picture
     pub first: i64,
     pub spots: Vec<Sight>,
 }
@@ -95,7 +92,6 @@ pub struct Trace {
 impl PartialEq for Trace {
     fn eq(&self, o: &Trace) -> bool {
         let same = |t: &Trace| (t.id, t.flat, t.smooth, t.hand.clone(), t.name.clone());
-        // looked at after every click, and trails can be long
         (Arc::ptr_eq(&self.trail, &o.trail) || self.trail == o.trail) && same(self) == same(o)
     }
 }
@@ -153,7 +149,6 @@ impl Trail {
         let line = |c: usize, a: usize| if det > 1e-9 { (s2 * v0[c][a] - s1 * v1[c][a]) / det } else { v0[c][a] / s0 };
         Some(std::array::from_fn(|c| [0, 1].map(|a| line(c, a) as f32)))
     }
-    /// how large it ever is, as `about_quad` says, in a picture of this size
     pub fn largest(&self, size: [f32; 2]) -> f32 {
         self.spots.iter().map(|s| about_quad(&s.at.map(|p| [p[0] * size[0], p[1] * size[1]])).1).fold(0.0, f32::max)
     }
@@ -176,7 +171,6 @@ pub fn about_quad(q: &Quad) -> ([f32; 2], f32, f32) {
     (mid, size, way[1].atan2(way[0]).to_degrees())
 }
 
-/// as it is in a picture that is mirrored or upside down, and the way back
 pub fn mirrored(q: &Quad, h: bool, v: bool) -> Quad {
     let mut q = *q;
     if h {
@@ -188,8 +182,7 @@ pub fn mirrored(q: &Quad, h: bool, v: bool) -> Quad {
     q
 }
 
-/// How a mask or an effect goes along with a thing in the picture of its clip: from where the thing was when that began. Its own
-/// numbers stay as they are.
+/// How a mask or an effect goes along with a thing, from where it was when that began. Its own numbers stay.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Stick {
     /// `Trace::id`. One that is gone moves nothing.
@@ -224,8 +217,7 @@ impl Stick {
     }
 }
 
-/// A clip that is larger than the canvas is moved so that a thing in it stays in view, like somebody films who holds the camera
-/// calmly: a wide video becomes an upright one. The place of the clip says where on the canvas the thing should be.
+/// A clip larger than the canvas moves so a thing in it stays in view. Its place says where on the canvas the thing goes.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Aim {
     /// `Trace::id`
@@ -243,8 +235,7 @@ impl Trail {
         let reach = wide * 2.5;
         let near = (k - reach).ceil().max(0.0) as usize..=((k + reach) as usize).min(mids.len() - 1);
         Some([0, 1].map(|a| {
-            // It stands still as long as the thing only sways, and goes no further than it has to. Once from the front and once from
-            // the back, or it would always be late.
+            // Once from the front and once from the back, or it would always be late.
             let slack = 0.3 * calm * view[a];
             let lazy = |at: &mut f32, x: f32| {
                 *at = at.clamp(x - slack, x + slack);
@@ -258,7 +249,6 @@ impl Trail {
                 let g = (-0.5 * ((i as f64 - k) / wide).powi(2)).exp();
                 (sum, all) = (sum + g * way[i] as f64, all + g);
             }
-            // whatever happens, it does not leave the picture
             let here = mids[k as usize][a] + (mids[(k as usize + 1).min(mids.len() - 1)][a] - mids[k as usize][a]) * k.fract() as f32;
             ((sum / all) as f32).clamp(here - 0.38 * view[a], here + 0.38 * view[a])
         }))
@@ -266,7 +256,6 @@ impl Trail {
 }
 
 impl VisualEffect {
-    /// It has a place in the picture, so it can go along with something.
     pub fn has_place(&self) -> bool {
         self.kind().is_some_and(|k| k.values.iter().any(|v| v.kind == ValueKind::Point))
     }
@@ -289,11 +278,9 @@ impl Clip {
         let effects = self.effects.iter_mut().flat_map(|e| e.masks.iter_mut().map(|m| &mut m.stick).chain([&mut e.stick]));
         self.masks.iter_mut().map(|m| &mut m.stick).chain(effects)
     }
-    /// something on it goes with a thing in its picture
     pub(super) fn is_stuck(&self) -> bool {
         self.aim.is_some() || self.sticks().next().is_some()
     }
-    /// the traces it needs
     pub fn traces(&self) -> impl Iterator<Item = Id> {
         self.sticks().map(|s| s.to).chain(self.follow.and_then(|f| f.trace)).chain(self.aim.map(|a| a.to))
     }
@@ -311,8 +298,8 @@ impl Project {
         !c.is_globe() && self.media_of(c).is_some_and(|m| m.video && !m.still && !m.loops && !m.is_line())
     }
 
-    /// Which picture of its file a clip shows at its frame `t`, in between for a moment that is. Also a little before its start and
-    /// after its end, a transition shows that.
+    /// Which picture of its file a clip shows at its frame `t`, in between for a moment that is.
+    /// Also a little before its start and after its end, a transition shows that.
     fn picture_then(&self, c: &Clip, t: f64, rate: Fps) -> f64 {
         let near = |t: f64| (c.source_at(t, self.fps) + EARLY) * rate.f64();
         let k = t.round();
@@ -338,8 +325,7 @@ impl Project {
         if own > wide { [wide, wide / own] } else { [own, 1.0] }
     }
 
-    /// Another canvas. Lengths on a picture are parts of the canvas height, so they change with how large the picture is on the new
-    /// one, or a blurred face becomes a blurred person.
+    /// Another canvas. Lengths are parts of the canvas height, so they follow the picture's new size.
     pub fn set_canvas(&mut self, size: (u32, u32)) {
         let films: Vec<(Id, f32)> = self
             .tracks
@@ -360,7 +346,6 @@ impl Project {
         }
     }
 
-    /// what a stick does at frame `t` of its clip
     pub fn stick_way(&self, c: &Clip, s: &Stick, t: f64) -> Option<Mat> {
         let now = self.traced(c, s.to, t)?;
         s.way(&now, self.picture_size(c), self.trace(s.to)?.1.flat)
@@ -370,7 +355,6 @@ impl Project {
     pub fn gone_along(&self, c: &Clip, s: Option<&Stick>, at: [f32; 2], t: f64) -> [f32; 2] {
         self.taken(c, s.and_then(|s| self.stick_way(c, s, t)), at)
     }
-    /// the way back
     pub fn before_going(&self, c: &Clip, s: Option<&Stick>, at: [f32; 2], t: f64) -> [f32; 2] {
         self.taken(c, s.and_then(|s| plane::undo(&self.stick_way(c, s, t)?)), at)
     }
@@ -390,7 +374,6 @@ impl Project {
         std::borrow::Cow::Owned(now)
     }
 
-    /// does something turn with it
     pub fn turned_by(&self, trace: Id) -> bool {
         let turns = |c: &Clip| c.follow.is_some_and(|f| f.trace == Some(trace) && f.turn) || c.sticks().any(|s| s.to == trace && s.turn);
         self.all_tracks().flat_map(|t| &t.clips).any(turns)
@@ -445,8 +428,7 @@ impl Project {
         }
     }
 
-    /// Let go of a thing that is gone, or of everything that is not in the picture of its clip any more. What went with it stays
-    /// where it is at `frame`.
+    /// Let go of a thing that is gone, or of what is not in the picture of its clip any more. What went with it stays at `frame`.
     pub fn tidy_sticks(&mut self, before: &Project, frame: i64) {
         let mut done = vec![];
         for c in self.tracks.iter().flat_map(|t| &t.clips).filter(|c| c.is_stuck()) {
@@ -518,7 +500,6 @@ fn times(a: Option<&mut Anim>, k: f32) {
 }
 
 impl VisualEffect {
-    /// all of its lengths and those of its masks, with their keys
     fn resize(&mut self, k: f32) {
         let lengths = self.kind().into_iter().flat_map(|k| k.values).filter(|v| v.length);
         lengths.for_each(|v| times(self.anim(v, 0), k));

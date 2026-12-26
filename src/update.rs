@@ -955,10 +955,10 @@ pub mod tests {
     }
 
     #[cfg(target_os = "linux")]
-    pub fn prepare(d: &Path) {
-        std::fs::create_dir_all(d.join("sub")).unwrap();
-        std::fs::write(d.join("sub/new-file"), "x").unwrap();
-        flush(d).unwrap();
+    pub fn fetch_one() {
+        let (app, list, key) = setup("traced-update", "v9.9.9", |_| {});
+        load(&app, &find(&list, "0.1.3", Channel::Release).unwrap().unwrap(), &key).unwrap();
+        crate::media::tests::clear(app.parent().unwrap());
     }
 
     #[test]

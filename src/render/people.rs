@@ -4,8 +4,8 @@ use crate::model::*;
 use crate::render::layout::pick;
 use std::sync::Arc;
 
-/// Everything in the project that needs to know where people are, for `media::people_wanted`: its file, the part of that, and which
-/// moment of it frame `head` shows. Only clips that are seen in these frames, and in compound clips all of them.
+/// Everything in the project that needs to know where people are, for `media::people_wanted`: its file, its part, and which
+/// moment of it frame `head` shows. Only clips seen in these frames, and in compound clips all of them.
 pub fn people_in(p: &Project, head: i64, (from, to): (i64, i64)) -> Vec<(&Media, (f64, f64), Option<f64>)> {
     let mut out = vec![];
     for (open, track, i) in with_effect(p, (from, to), EffectKind::finds_people) {
@@ -18,8 +18,8 @@ pub fn people_in(p: &Project, head: i64, (from, to): (i64, i64)) -> Vec<(&Media,
     out
 }
 
-/// The clips with an effect of this kind that are seen in these frames of the open timeline, and all of those in others: whether it
-/// lies in the open one, its track and its place there.
+/// The clips with an effect of this kind seen in these frames of the open timeline, and all of those in others: whether
+/// it lies in the open one, its track and its place there.
 pub(super) fn with_effect(p: &Project, (from, to): (i64, i64), kind: fn(&EffectKind) -> bool) -> Vec<(bool, &Track, usize)> {
     let open = p.tracks.len();
     let all = p.all_tracks().enumerate().flat_map(|(n, t)| (0..t.clips.len()).map(move |i| (n < open, t, i)));
@@ -31,10 +31,8 @@ pub(super) fn with_effect(p: &Project, (from, to): (i64, i64), kind: fn(&EffectK
     .collect()
 }
 
-/// Fill in where people are at frame `k` of clip `i`, and put these effects before all others: they go by the picture as it is in
-/// its file. False when nobody has looked at that picture yet, it stays as it is until then.
-/// Nothing waits here: that can take minutes, and small pictures of the project are drawn on the way. An export has looked at all of it
-/// before (`export::run`).
+/// Fill in where people are at frame `k` of clip `i`, and put these effects first.
+/// False when nobody has looked at that picture yet. Nothing waits here: an export has looked at it before (`export::run`).
 pub(super) fn tell(p: &Project, track: &Track, i: usize, k: i64, effects: &mut Vec<EffectNow>) -> bool {
     if !effects.iter().any(|e| e.kind.finds_people()) {
         return true;

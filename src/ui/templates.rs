@@ -38,14 +38,12 @@ pub struct State {
     since: Option<(From, f64)>,
 }
 
-/// where a template is
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum From {
     Ready(usize),
     File(PathBuf),
 }
 
-/// a template that somebody can choose
 #[derive(Clone)]
 struct Card {
     name: String,
@@ -66,7 +64,6 @@ impl From {
     }
 }
 
-/// the window that makes one
 struct Save {
     name: String,
     of: Arc<Project>,
@@ -190,8 +187,7 @@ impl Editor {
         });
     }
 
-    /// Begin with a template, in the empty project that is open now. Its files go to the videos, like recordings of a project that
-    /// has no name yet.
+    /// Begin with a template, in the empty project that is open now. Its files go to the videos.
     pub fn start_with(&mut self, from: From) {
         let (into, gpu) = (videos().join("rustcut templates"), self.renderer.gpu.clone());
         self.spawn_here(move || {
