@@ -78,9 +78,9 @@ fn picture_and_sound_have_the_same_clock() {
             v[v.len() / 2]
         };
         assert!(off.len() > 6);
-        // a jump at the start moves all of the first ones, a machine that stalls only some
+        // a jump at the start moves all of the first ones by more than a picture, a machine that stalls only some
         let (all, start) = (middle(&off), off[..3].iter().copied().min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap());
-        assert!(all.abs() < 21.0 && (start - all).abs() < 15.0, "{off:?}");
+        assert!(all.abs() < 21.0 && (start - all).abs() < 34.0, "{off:?}");
     }
     clear(&d);
 }
