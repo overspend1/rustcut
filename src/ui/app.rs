@@ -170,12 +170,17 @@ impl eframe::App for App {
         #[cfg(debug_assertions)]
         let (begin, pictures) = (std::time::Instant::now(), self.screen.pictures);
         // a bug in one panel should not take the window and the work with it
+        let (project, opened) = (self.ed.p.clone(), self.ed.opened());
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.draw(ui)));
         #[cfg(debug_assertions)]
         pace(begin, (self.screen.pictures - pictures) * (1 + self.screen.finished() as u64), ui.ctx());
         self.broken = if r.is_err() { self.broken + 1 } else { 0 };
-        if let Some(e) = r.err().filter(|_| self.broken > 20) {
-            std::panic::resume_unwind(e); // nothing works any more, the project is saved all the time
+        if let Err(e) = r {
+            self.ed.after_a_bug(project, opened);
+            if self.broken > 20 {
+                self.ed.flush();
+                std::panic::resume_unwind(e); // nothing works any more
+            }
         }
         trouble::show(&mut self.ed, ui.ctx());
     }

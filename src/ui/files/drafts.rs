@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime};
 pub struct Work {
     pub path: Option<PathBuf>,
     pub project: Arc<Project>,
+    /// made after a bug of rustcut, so it does not go into the file by itself
+    #[serde(default)]
+    pub apart: bool,
 }
 
 /// One draft in the autosave folder. The lock next to it is held as long as its window lives, the system

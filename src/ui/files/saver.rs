@@ -10,12 +10,14 @@ enum Job {
     Flush(Sender<()>),
     /// nothing is worth keeping any more
     Forget,
+    /// what was kept so far is for the next start
+    Leave,
 }
 
 pub type Written = (Work, Result<(), String>);
 
 /// Writes projects in the background: into their own file once they have one, into the autosave folder
-/// until then, or when the file can not be written. Everything goes through one thread, so an old
+/// until then, when the file can not be written, or when it shall stay as it is (`Work::apart`). Everything goes through one thread, so an old
 /// state never lands on top of a newer one.
 pub struct Saver {
     tx: Sender<Job>,
@@ -52,13 +54,18 @@ impl Saver {
                         slot.take().map(Slot::remove);
                         continue;
                     }
+                    Ok(Job::Leave) => {
+                        (waiting, slot) = (None, None);
+                        continue;
+                    }
                     Ok(Job::Flush(reply)) => Some(reply),
                     Err(RecvTimeoutError::Timeout) => None,
                     Err(RecvTimeoutError::Disconnected) => return,
                 };
                 if let Some((w, ..)) = waiting.take() {
                     let mut r = Ok(());
-                    if let Some(path) = &w.path {
+                    let file = w.path.as_ref().filter(|_| !w.apart);
+                    if let Some(path) = file {
                         // it overwrites by itself, so the state from before has to stay reachable
                         if backed.as_ref().is_none_or(|(p, t)| p != path || t.elapsed() > BACKUP) {
                             backup(&config.join("backups"), path);
@@ -66,7 +73,7 @@ impl Saver {
                         }
                         r = w.project.save(path);
                     }
-                    if w.path.is_some() && r.is_ok() {
+                    if file.is_some() && r.is_ok() {
                         slot.take().map(Slot::remove);
                     } else {
                         if slot.is_none() {
@@ -99,6 +106,9 @@ impl Saver {
     }
     pub fn forget(&self) {
         let _ = self.tx.send(Job::Forget);
+    }
+    pub fn leave(&self) {
+        let _ = self.tx.send(Job::Leave);
     }
     /// blocks until everything given to `keep` or `forget` has happened
     pub fn flush(&self) {

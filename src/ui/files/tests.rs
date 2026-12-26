@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn work(path: Option<&Path>, w: u32) -> Work {
-    Work { path: path.map(Into::into), project: Arc::new(Project { w, ..Default::default() }) }
+    Work { path: path.map(Into::into), project: Arc::new(Project { w, ..Default::default() }), apart: false }
 }
 /// a process that another test is just starting holds copies of our locks for a moment
 fn soon<T>(mut f: impl FnMut() -> Option<T>) -> T {
@@ -69,6 +69,53 @@ fn projects_save_themselves() {
     s.forget();
     s.flush();
     assert_eq!(files(&d.join("autosave")), 0);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn after_a_bug_the_file_stays_as_it_is() {
+    use crate::render::{Gpu, Renderer};
+    use crate::ui::Editor;
+    let d = dir("afterbug");
+    let file = d.join("p.rustcut");
+    Project { w: 100, ..Default::default() }.save(&file).unwrap();
+    let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
+    ed.replace_project(Project::load(&file).unwrap(), Some(file.clone()));
+    ed.files.saver = Some(Saver::new(d.clone(), || ()));
+    let on_disk = || Project::load(&file).unwrap().w;
+    let width = |ed: &mut Editor, w| Arc::make_mut(&mut ed.p).w = w;
+
+    // the last change was whole, but it may be what the next picture panics about: it must not get into the file any more
+    width(&mut ed, 200);
+    ed.hand_over();
+    let (before, opened) = (ed.p.clone(), ed.opened());
+    width(&mut ed, 201);
+    ed.after_a_bug(before, opened);
+    assert_eq!(ed.p.w, 200, "half a change is taken back");
+    ed.flush();
+    assert_eq!(on_disk(), 100);
+    // and so with everything after it
+    width(&mut ed, 300);
+    assert!(!ed.write_now() && ed.files.trouble.is_none());
+    assert_eq!(on_disk(), 100);
+    ed.go(super::Then::New);
+    ed.flush();
+    let l = soon(|| lost(&d.join("autosave")).pop());
+    assert!(l.work.apart && l.work.path.as_ref() == Some(&file) && l.work.project.w == 300);
+    assert_eq!(on_disk(), 100, "both are there");
+
+    // a project that was opened in the frame that went wrong stays, the one before it would land in its file
+    let (before, opened) = (ed.p.clone(), ed.opened());
+    ed.replace_project(Project::load(&file).unwrap(), Some(file.clone()));
+    ed.after_a_bug(before, opened);
+    assert_eq!(ed.p.w, 100);
+    // saved on purpose it goes into the file, and saves itself again
+    width(&mut ed, 400);
+    assert!(ed.trust() && ed.write_now());
+    assert_eq!(on_disk(), 400);
+    width(&mut ed, 401);
+    assert!(ed.write_now());
+    assert_eq!(on_disk(), 401);
     crate::media::tests::clear(&d);
 }
 
