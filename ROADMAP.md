@@ -2,25 +2,6 @@
 
 rustcut is a free video editor for Windows, written in Rust. The goal is one editor that covers every kind of editing, from a ten second meme to a feature film. Exports have no watermark, no limit and no account.
 
-## Where we are
-
-Last updated on 25 December 2026. The first test versions run on Windows and Linux. You can import, cut, animate, mix and export a real video.
-
-**Being built right now**
-- Wave 1: an effects engine, speed ramps and slow motion, sound effects, sound tools, and the open ends of 0.1
-- Instant scrubbing: small quick copies of the footage made in the background, never used for exports
-
-**Known weak spots**
-- Jumping to a far away frame takes 0.3 to 0.5 seconds, the quick copies above are meant to fix that
-- Nobody has checked yet how the sound effects sound, only that their numbers are right
-
-**After that:** the rest of 0.1 on real graphics cards, then speed ramps (0.2), effects and masks (0.3) and automatic captions (0.4).
-
-**Decisions that stay**
-- One GPU renderer for both the preview and the export, using DirectX 12 on Windows
-- FFmpeg does the decoding and encoding, as a separate program next to the editor
-- Everything runs on your PC, including speech to text and the smart tools
-
 ## Where we are going
 
 Version 1.0 is the full editor: every list from 0.1 to 0.9, plus the production checklist.
@@ -33,12 +14,12 @@ Version 1.0 is the full editor: every list from 0.1 to 0.9, plus the production 
 | 0.4 | Text, speech to text, captions, editing by transcript | 6 | 10 | 28 |
 | 0.5 | Mix, clean up and record sound | 21 | 4 | 25 |
 | 0.6 | Full colour grading and HDR | 4 | 7 | 17 |
-| 0.7 | Huge projects, multicam, professional formats | 4 | 11 | 40 |
+| 0.7 | Huge projects, multicam, professional formats | 4 | 12 | 40 |
 | 0.8 | Background removal, tracking and other smart tools | 2 | 4 | 18 |
 | 0.9 | Settings, languages, keybinds, themes, plugins, templates | 7 | 13 | 44 |
 | 1.0 | **Ready for production:** safe, tested, fast, packaged | 5 | 11 | 27 |
 
-**Until production:** 142 of 311 done, 77 started.
+**Until production:** 142 of 311 done, 78 started.
 
 Each release works on its own. From 0.1 on you can cut and export real videos, and every release after that adds one area.
 
@@ -311,7 +292,7 @@ A box is ticked when all of it is built and was tested or seen working. When onl
 - [ ] Sync any number of cameras by sound, timecode or markers. *So far: works with made up recordings, 0.03 ms off with a phone, up to 10 ms from across an echoing room. Not tried with real cameras.*
 - [ ] Switch angles live with keys or clicks, then correct the cuts. *So far: works on Linux. Not tried on a small computer.*
 - [x] Separate choice of camera and sound source
-- [ ] Automatic switching to whoever is speaking
+- [ ] Automatic switching to whoever is speaking. *So far: works with made up voices, one camera close to each. Not tried with real people.*
 
 **Media**
 - [ ] Bins, smart bins, tags, ratings, notes and search. *So far: a filter by name.*

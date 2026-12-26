@@ -162,7 +162,31 @@ pub fn open(c: &mut Command, path: &Path) {
     if picture && path.file_name().is_some_and(|n| n.to_string_lossy().contains('%')) {
         c.args(["-f", "image2", "-pattern_type", "none"]);
     }
-    c.args(["-format_whitelist", KINDS, "-i"]).arg(input(path));
+    c.args(["-protocol_whitelist", "file", "-format_whitelist", KINDS, "-i"]).arg(input(path));
+}
+
+#[test]
+fn nobody_else_starts_ffmpeg() {
+    fn look(dir: &Path, wrong: &mut Vec<String>) {
+        for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {
+            let name = f.to_string_lossy().into_owned();
+            if f.is_dir() {
+                look(&f, wrong);
+            } else if name.ends_with(".rs") && !name.contains("test") && !f.ends_with("media/tools.rs") {
+                let text = std::fs::read_to_string(&f).unwrap();
+                // files of ours, and what is no file
+                let ours = ["\"-f\"", "pipe:0", "caffeinate"];
+                let starts = |l: &str| l.contains("Command::new(\"ff");
+                let opens = |l: &str| l.contains("\"-i\"]).arg(") && !ours.iter().any(|o| l.contains(o));
+                wrong.extend(
+                    text.split("\nmod tests {").next().unwrap().lines().filter(|l| starts(l) || opens(l)).map(|l| format!("{name}: {l}")),
+                );
+            }
+        }
+    }
+    let mut wrong = vec![];
+    look(Path::new("src"), &mut wrong);
+    assert!(wrong.is_empty(), "use tool() and open(): {wrong:#?}");
 }
 
 #[test]

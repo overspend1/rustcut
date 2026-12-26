@@ -1,6 +1,20 @@
 use super::*;
 use crate::ui::keys;
 
+/// Empty when the tests begin, and another one for each checkout.
+pub fn own_dir() -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    static DIR: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| {
+        let mut h = std::hash::DefaultHasher::new();
+        std::env::current_exe().unwrap().hash(&mut h);
+        let dir = std::env::temp_dir().join(format!("rustcut-test-{:x}", h.finish()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    });
+    DIR.clone()
+}
+
 #[test]
 fn broken_files_keep_what_can_be_read() {
     let mut s = Settings { undo_steps: 77, ui_scale: 1.25, recent: vec!["/a/b.rustcut".into()], ..Default::default() };
@@ -51,4 +65,14 @@ fn presets_have_no_double_keys() {
 fn shortcuts_are_in_groups() {
     let at: Vec<_> = window::GROUPS.iter().map(|g| Action::ALL.iter().position(|a| *a == g.0).unwrap()).collect();
     assert!(at[0] == 0 && at.is_sorted(), "{at:?}");
+}
+
+#[test]
+fn a_damaged_file_is_kept_without_secrets() {
+    let full = Settings { freesound_key: "k3y".into(), proxy: "http://me:pass@host:1".into(), language: "ru".into(), ..Default::default() };
+    let text = serde_json::to_string_pretty(&full).unwrap();
+    for text in [text.clone(), text[..text.len() - 9].into(), serde_json::to_string(&full).unwrap() + "x"] {
+        let left = without_secrets(&text);
+        assert!(!left.contains("k3y") && !left.contains("pass") && left.contains("\"ru\""), "{left}");
+    }
 }

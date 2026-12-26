@@ -1,21 +1,48 @@
 use super::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-/// Write a file so that a crash or a full disk leaves the old one or the new one, never half of it.
+/// Write a file so that a crash, a full disk or a power cut leaves the old one or the new one, never half of it.
 pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
+    static N: AtomicUsize = AtomicUsize::new(0);
+    // the file and not the link that leads to it
+    let path = &path.canonicalize().unwrap_or(path.into());
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let tmp = dir.join(format!(".rustcut-{}-{}.tmp", std::process::id(), N.fetch_add(1, Relaxed)));
     let write = || {
         let mut f = std::fs::File::create(&tmp)?;
+        #[cfg(unix)]
+        if let Ok(old) = path.metadata() {
+            f.set_permissions(old.permissions())?;
+        }
         f.write_all(bytes)?;
         f.sync_all()?;
-        std::fs::rename(&tmp, path)
+        drop(f);
+        rename(&tmp, path)?;
+        // the new name is only safe from a power cut once the folder is written too
+        #[cfg(unix)]
+        let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+        Ok(())
     };
     let r = write();
     if r.is_err() {
         let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// Virus scanners and programs like OneDrive hold a file for a moment, on Windows nobody can replace it then.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut r = std::fs::rename(from, to);
+    for _ in 0..20 {
+        // no access, somebody has it open, somebody has locked it
+        if !cfg!(windows) || !r.as_ref().is_err_and(|e| matches!(e.raw_os_error(), Some(5 | 32 | 33))) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        r = std::fs::rename(from, to);
     }
     r
 }
@@ -29,6 +56,29 @@ pub fn plain(e: &std::io::Error) -> String {
         NotFound | NotADirectory => t!("the folder does not exist").into(),
         _ => e.to_string(),
     }
+}
+
+/// Reads a project. JSON has no word for a number that is none, it says null then: such a one becomes 0.
+fn numbers(text: &str) -> serde_json::Result<Project> {
+    let mut e = match serde_json::from_str(text) {
+        Ok(p) => return Ok(p),
+        Err(e) => e,
+    };
+    let mut text = text.to_string();
+    for _ in 0..1000 {
+        // the error stands right behind the word
+        let line: usize = text.split_inclusive('\n').take(e.line().saturating_sub(1)).map(str::len).sum();
+        let at = (line + e.column()).saturating_sub(4);
+        if text.get(at..at + 4) != Some("null") {
+            break;
+        }
+        text.replace_range(at..at + 4, "0   ");
+        match serde_json::from_str(&text) {
+            Ok(p) => return Ok(p),
+            Err(next) => e = next,
+        }
+    }
+    Err(e)
 }
 
 const NEWER: &str = "this project was made with a newer rustcut";
@@ -73,29 +123,38 @@ impl Project {
     }
 
     pub fn load(path: &Path) -> Result<Project, String> {
+        Project::load_and_tell(path).map(|r| r.0)
+    }
+
+    /// The project in a file, and what had to be left out of it.
+    pub fn load_and_tell(path: &Path) -> Result<(Project, Vec<String>), String> {
         // whoever opened it has gone to this computer already
         away::computer(path).iter().for_each(|c| away::allow(c));
         let text = std::fs::read_to_string(path).map_err(|e| tf!("could not open {}: {e}", path.display()))?;
-        let mut p = Project::read(&text, &path.display().to_string())?;
+        let (mut p, lost) = Project::read_and_tell(&text, &path.display().to_string())?;
         if let Some(dir) = path.parent() {
             p.relink(dir);
         }
-        Ok(p)
+        Ok((p, lost))
     }
 
     /// the text of a project file that is called `name`
     pub fn read(text: &str, name: &str) -> Result<Project, String> {
+        Project::read_and_tell(text, name).map(|r| r.0)
+    }
+
+    fn read_and_tell(text: &str, name: &str) -> Result<(Project, Vec<String>), String> {
         let newer = |v: &serde_json::Value| v["version"].as_u64().is_some_and(|v| v > VERSION as u64);
-        let mut p: Project = serde_json::from_str(text).map_err(|e| {
+        let mut p: Project = numbers(text).map_err(|e| {
             if serde_json::from_str(text).is_ok_and(|v| newer(&v)) {
                 return NEWER.into();
             }
             tf!("{} is not a rustcut project: {e}", name)
         })?;
-        p.check().map_err(|e| if e == NEWER { e } else { format!("{name} {e}") })?;
+        let lost = p.check_and_tell().map_err(|e| if e == NEWER { e } else { format!("{name} {e}") })?;
         // more is only written for older versions, see `save`
         p.version = if p.open == 0 { 1 } else { LINES };
-        Ok(p)
+        Ok((p, lost))
     }
 
     /// Projects come from strangers. Repair what can be repaired, refuse the rest.
@@ -106,11 +165,9 @@ impl Project {
         }
         let ok = |x: f64, lo: f64, hi: f64| x.is_finite() && x >= lo && x <= hi;
         // what is said about a timeline is counted anew below
-        let mut bad = p
-            .media
-            .iter()
-            .filter(|m| !m.is_line())
-            .any(|m| !ok(m.dur, 0.0, 1e7) || (m.video && (m.w == 0 || m.h == 0 || m.w > 32768 || m.h > 32768)));
+        p.media.iter_mut().filter(|m| !m.is_line()).for_each(|m| m.dur = m.dur.max(0.0).min(MOST_SECONDS));
+        let mut bad =
+            p.media.iter().filter(|m| !m.is_line()).any(|m| m.video && ![m.w, m.h].iter().all(|x| (1..=SAVED_PIXELS).contains(x)));
         p.media.iter_mut().for_each(|m| m.parts.retain(|x| ok(x.from, 0.0, 1e7) && ok(x.to, x.from, 1e7)));
         p.media.iter_mut().for_each(|m| m.beats.tidy());
         p.media.iter_mut().filter(|m| !m.matrix.is_empty()).for_each(|m| m.matrix = matrix(&m.matrix).into());
@@ -139,6 +196,7 @@ impl Project {
             for c in p.tracks.iter_mut().flat_map(|t| &mut t.clips).filter(|c| !seen.insert(c.id)) {
                 (c.id, p.next_id) = (p.next_id, p.next_id + 1);
             }
+            p.tidy_follow();
         });
         p.unpack();
         // above are the bits the renderer needs
@@ -152,7 +210,7 @@ impl Project {
         let mut bad = p.fps.den == 0 || !ok(p.fps.f64(), 1.0, 480.0) || !(16..=16384).contains(&p.w) || !(16..=16384).contains(&p.h);
         let mut top = 0;
         p.master.limit();
-        if let Some((most, _)) = p.script.char_indices().nth(200_000) {
+        if let Some((most, _)) = p.script.char_indices().nth(LETTERS_MOST.most) {
             p.script.truncate(most);
         }
         p.shutter = p.shutter.clamp(0.0, 360.0);
@@ -216,7 +274,7 @@ impl Project {
                 c.tidy_takes(files);
                 bad |= !(-FAR..FAR).contains(&c.done);
                 c.marks.retain(|m| (-FAR..FAR).contains(&m.t) && (0..FAR).contains(&m.len));
-                c.marks.truncate(200_000);
+                c.marks.truncate(MARKS_MOST.most);
                 c.tidy_said();
                 c.opening.iter_mut().for_each(|h| h.tidy(files));
                 tidy_effects(&mut c.effects);

@@ -341,6 +341,7 @@ fn the_fader_of_one_track_is_not_for_the_others() {
     assert!(said.len() == 1 && said[0].contains("goes through the volume"), "{said:?}");
 }
 
+<<<<<<< HEAD
 #[test]
 fn another_camera_is_no_other_sound() {
     let mut s = Studio::new("multicamheard");
@@ -373,4 +374,18 @@ fn another_camera_is_no_other_sound() {
     let half =
         |v: &[Frame]| tone(&v[SR as usize..2 * SR as usize].iter().map(|v| v.map(|x| (x * 32767.0) as i16)).collect::<Vec<_>>(), 660.0);
     assert!(half(&other) > 0.15 && half(&whole) < 0.02, "{} {}", half(&other), half(&whole));
+=======
+/// Each of them waits for the one in it, and there are fewer seats than that.
+#[test]
+fn nine_compound_clips_in_each_other_do_not_wait_for_ever() {
+    let mut s = Studio::new("ninedeep");
+    s.tone(0, 440.0, 0.2);
+    for _ in 0..9 {
+        let t = s.p.tracks.iter().position(|t| !t.clips.is_empty()).unwrap();
+        s.compound(&[t]);
+    }
+    let (p, bank, (done, wait)) = (s.p.clone(), s.bank.clone(), std::sync::mpsc::channel());
+    std::thread::spawn(move || done.send(bank.wait_all(&p, &AtomicBool::new(false)).map(|all| all.len())));
+    assert_eq!(wait.recv_timeout(Duration::from_secs(60)).unwrap(), Ok(1));
+>>>>>>> join
 }

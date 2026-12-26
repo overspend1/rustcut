@@ -48,6 +48,13 @@ pub struct State {
     line: Vec<Pos2>,
 }
 
+impl State {
+    /// another project is opened
+    pub fn forget(&mut self) {
+        self.clip = None;
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Map {
     rect: Rect,

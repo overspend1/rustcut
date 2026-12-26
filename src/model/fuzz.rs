@@ -1,8 +1,40 @@
-//! Random edits with random numbers, and what has to be true after each of them. The test is short, for a longer
-//! run: FUZZ_SECS=60 cargo test random_edits -- --nocapture. A failure prints its seed, FUZZ_SEED repeats it.
+//! Random edits with random numbers, and what has to be true after each of them. The tests with random_ in their names are short,
+//! for a longer run: FUZZ_SECS=60 cargo test random_ -- --nocapture. A failure prints its seed, FUZZ_SEED repeats it.
 use super::*;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
+
+/// The seeds of a random test: the first `few`, or as many as fit into FUZZ_SECS, from FUZZ_SEED on. FUZZ_SEED alone is only that one.
+pub struct Seeds {
+    now: u64,
+    left: u64,
+    end: Option<Instant>,
+}
+impl Seeds {
+    pub fn new(few: u64) -> Seeds {
+        let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
+        let (first, secs) = (number("FUZZ_SEED"), number("FUZZ_SECS"));
+        let left = if secs.is_some() { u64::MAX } else { first.map_or(few, |_| 1) };
+        Seeds { now: first.unwrap_or(1) - 1, left, end: secs.map(|s| Instant::now() + Duration::from_secs(s)) }
+    }
+}
+impl Iterator for Seeds {
+    type Item = u64;
+    fn next(&mut self) -> Option<u64> {
+        if self.left == 0 || self.end.is_some_and(|e| Instant::now() > e) {
+            return None;
+        }
+        (self.now, self.left) = (self.now + 1, self.left - 1);
+        Some(self.now)
+    }
+}
+impl Drop for Seeds {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("FUZZ_SEED={} does it again", self.now);
+        }
+    }
+}
 
 pub struct Dice(u64);
 
@@ -346,11 +378,19 @@ pub fn sound(p: &Project) -> Result<(), String> {
     if back != *p {
         return Err("comes back different from its file".into());
     }
-    back.check().map_err(|e| {
+    back.as_saved().map_err(|e| {
         let clips = p.all_tracks().flat_map(|t| &t.clips).map(|c| (c.id, c.start, c.len, c.src_in, c.speed, c.done, c.sound, c.media()));
         let media: Vec<_> = p.media.iter().map(|m| (m.id, &m.name, m.dur, m.w, m.h)).collect();
         format!("can not be opened again: it {e}\n{} is open, {media:?}\n{:?}", p.open, clips.collect::<Vec<_>>())
-    })
+    })?;
+    // the window has this done after every step, and then opening it changes nothing any more
+    let clips = |p: &Project| p.all_tracks().flat_map(|t| t.clips.clone()).collect::<Vec<_>>();
+    if let Some((a, b)) = clips(p).iter().zip(clips(&back)).find(|(a, b)| *a != b) {
+        return Err(format!("opening it changes a clip:\n{a:?}\n{b:?}"));
+    }
+    let mut again = back.clone();
+    again.as_saved()?;
+    if again == back && clips(p).len() == clips(&back).len() { Ok(()) } else { Err("opening it twice is not the same".into()) }
 }
 
 /// the same for one timeline
@@ -405,12 +445,9 @@ fn one_sound(p: &Project) -> Result<(), String> {
 
 #[test]
 fn random_edits_leave_a_sound_project() {
-    let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
-    let (begin, only) = (Instant::now(), number("FUZZ_SEED"));
-    let more = |seed| number("FUZZ_SECS").map_or(seed <= 250, |s| begin.elapsed() < Duration::from_secs(s));
-    let mut seed = only.unwrap_or(1);
-    let mut edits = 0;
-    while more(seed) {
+    let (mut edits, mut projects) = (0, 0);
+    for seed in Seeds::new(250) {
+        projects += 1;
         let (mut d, mut p) = (Dice::new(seed), start());
         for n in 0..120 {
             let before = p.clone();
@@ -430,10 +467,6 @@ fn random_edits_leave_a_sound_project() {
                 break;
             }
         }
-        if only.is_some() {
-            break;
-        }
-        seed += 1;
     }
-    println!("{edits} edits, {} projects", seed - 1);
+    println!("{edits} edits, {projects} projects");
 }

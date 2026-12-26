@@ -17,6 +17,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+/// tells the rustcut that is started again why it is still the old one
+const NOT_UPDATED: &str = "RUSTCUT_NOT_UPDATED";
+
 struct App {
     ed: Editor,
     screen: Screen,
@@ -73,6 +76,7 @@ pub fn start(open: Option<PathBuf>) -> Result<(), String> {
         std::thread::spawn(move || crate::media::clean_cache(max));
         crate::update::clean();
         ed.updated();
+        std::env::var(NOT_UPDATED).into_iter().for_each(|e| ed.complain(e));
         ed.look_for_ffmpeg();
         if let Some(path) = open {
             // a project, or a video dropped on the program
@@ -105,8 +109,10 @@ fn mouse(ctx: &egui::Context, raw: &egui::RawInput) -> Option<(egui::Pos2, egui:
             fn GetAsyncKeyState(key: i32) -> i16;
         }
         let mut at = [0; 2];
+        // SAFETY: a POINT is two i32
         let known = unsafe { GetCursorPos(&mut at) } != 0;
         let window = raw.viewports.get(&raw.viewport_id)?.inner_rect?.min;
+        // SAFETY: it takes only a number
         let down = |key| unsafe { GetAsyncKeyState(key) } < 0;
         let keys = egui::Modifiers { alt: down(0x12), shift: down(0x10), ..ctx.input(|i| i.modifiers) };
         known.then(|| (egui::pos2(at[0] as f32, at[1] as f32) / ctx.pixels_per_point() - window.to_vec2(), keys))
@@ -148,23 +154,29 @@ impl eframe::App for App {
         crate::media::people_leave();
         self.space.save();
         self.ed.proxies.keep(&[], 0); // stops the ffmpeg that is making one, before an update replaces it
-        let ready = match &*self.ed.update.lock().unwrap() {
-            State::Ready(r) => Some(r.clone()),
+        let ready = match std::mem::take(&mut *self.ed.update.lock().unwrap()) {
+            State::Ready(r) => Some(r),
             _ => None,
         };
         if let Some(r) = ready {
             // the window is gone, a problem shows up as the same version again
             self.ed.let_go();
-            let done = crate::update::install(&r).is_ok();
+            let failed = crate::update::install(&r).err();
+            drop(r);
             if self.ed.restart
-                && done
                 && let Ok(exe) = &self.exe
             {
                 #[cfg(target_os = "macos")]
                 mac::again(exe, self.ed.path.as_deref());
                 #[cfg(not(target_os = "macos"))]
-                let _ = std::process::Command::new(exe).args(&self.ed.path).spawn();
+                let _ = std::process::Command::new(exe)
+                    .args(&self.ed.path)
+                    .env_remove(NOT_UPDATED)
+                    .envs(failed.as_ref().map(|e| (NOT_UPDATED, e)))
+                    .spawn();
             }
+            #[cfg(target_os = "macos")]
+            drop(failed);
         }
     }
 
@@ -172,12 +184,17 @@ impl eframe::App for App {
         #[cfg(debug_assertions)]
         let (begin, pictures) = (std::time::Instant::now(), self.screen.pictures);
         // a bug in one panel should not take the window and the work with it
+        let (project, opened) = (self.ed.p.clone(), self.ed.opened());
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.draw(ui)));
         #[cfg(debug_assertions)]
         pace(begin, (self.screen.pictures - pictures) * (1 + self.screen.finished() as u64), ui.ctx());
         self.broken = if r.is_err() { self.broken + 1 } else { 0 };
-        if let Some(e) = r.err().filter(|_| self.broken > 20) {
-            std::panic::resume_unwind(e); // nothing works any more, the project is saved all the time
+        if let Err(e) = r {
+            self.ed.after_a_bug(project, opened);
+            if self.broken > 20 {
+                self.ed.flush();
+                std::panic::resume_unwind(e); // nothing works any more
+            }
         }
         trouble::show(&mut self.ed, ui.ctx());
     }
@@ -390,7 +407,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                     });
                 })
             });
-            ui.menu_button(t!("Tools"), |ui| {
+            let tools = ui.menu_button(t!("Tools"), |ui| {
                 ui.set_min_width(240.0);
                 use Action::*;
                 for a in [Listen, ShowCaptions, Record, RecordScreen, ShowPrompter, MakeMulticam, SyncSound, FillRoom, CopyCredits] {
@@ -409,6 +426,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                     item(ed, ui, a, true);
                 }
             });
+            tutorial::spot(ui, "Tools", tools.response.rect);
             ui.menu_button(t!("View"), |ui| space.menu(ui));
             help(ed, ui);
             ui.add_space(20.0);
@@ -427,11 +445,11 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                 ui.spinner();
             }
             speech::progress(ed, ui);
-            if let State::Ready(r) = &*ed.update.clone().lock().unwrap() {
-                let about = tf!("rustcut {} is downloaded and goes in by itself when you close rustcut. Click to do it now", r.version);
+            let ready = if let State::Ready(r) = &*ed.update.lock().unwrap() { Some(r.version.clone()) } else { None };
+            if let Some(version) = ready {
+                let about = tf!("rustcut {} is downloaded and goes in by itself when you close rustcut. Click to do it now", version);
                 if ui.add(widgets::big("Restart to update")).on_hover_text(about).clicked() {
-                    ed.restart = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    ed.restart_to_update();
                 }
             }
             if let State::Loading(o) = &*ed.update.clone().lock().unwrap() {

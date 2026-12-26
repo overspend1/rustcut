@@ -1,0 +1,40 @@
+# Every night half an hour of random edits and damaged files, with a number nobody has tried before. When something breaks the log
+# ends with FUZZ_SEED=..., and `FUZZ_SEED=... cargo test random_` does the same again.
+name: random
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      secs:
+        description: seconds for each test
+        default: "1800"
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  random:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: linux-${{ hashFiles('Cargo.lock') }}-
+      - run: |
+          rustup toolchain install 1.101.0 --profile minimal && rustup default 1.101.0
+          sudo apt-get update -qq && sudo apt-get install -qq -y libasound2-dev mesa-vulkan-drivers ffmpeg > /dev/null
+          cargo test --locked --no-run
+      - name: random edits, commands and files
+        env:
+          FUZZ_SECS: ${{ inputs.secs || '1800' }}
+        run: |
+          set -o pipefail
+          export FUZZ_SEED=$(( $(date +%s) * 1000 ))
+          echo "begins with FUZZ_SEED=$FUZZ_SEED"
+          cargo test --locked -- random_ --nocapture 2>&1 | tee log.txt | grep -vE 'ALSA|^    "' || { grep -a FUZZ_SEED= log.txt | tail -20; exit 1; }

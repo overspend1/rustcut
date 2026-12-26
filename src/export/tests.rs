@@ -366,12 +366,12 @@ fn an_encoder_that_gives_up_is_replaced() {
     run(&p, &set, gpu.clone(), &Bank::default(), &prog);
     prog.end.lock().unwrap().take().unwrap().unwrap();
     assert_eq!((prog.encoder.lock().unwrap().as_str(), prog.done.load(std::sync::atomic::Ordering::Relaxed)), ("libx264", 60));
-    assert!(prog.note.lock().unwrap().as_ref().unwrap().contains("processor"));
+    assert!(prog.notes.lock().unwrap()[0].contains("processor"));
     assert_eq!(probe(&set.path).unwrap().dur, 2.0);
     set.path = d.join("not here/o.mp4");
     let prog = Progress::default();
     run(&p, &set, gpu, &Bank::default(), &prog);
-    assert!(prog.end.lock().unwrap().take().unwrap().is_err() && prog.note.lock().unwrap().is_none());
+    assert!(prog.end.lock().unwrap().take().unwrap().is_err() && prog.notes.lock().unwrap().is_empty());
     clear(&d);
 }
 
@@ -756,7 +756,7 @@ fn stems_are_files_that_add_up_to_the_mix() {
         set.replace = true;
         let prog = Progress::default();
         run(&p, &set, Gpu::headless().unwrap(), &Bank::default(), &prog);
-        let note = prog.note.lock().unwrap().clone();
+        let note = prog.notes.lock().unwrap().pop();
         (prog.end.lock().unwrap().take().unwrap(), note.unwrap_or_default())
     };
     let list = |d: &Path| {
@@ -893,6 +893,122 @@ fn what_is_empty_stays_transparent() {
     assert_eq!(again, d.join("100% %03d pictures 2"));
     assert_eq!([&folder, &again].map(|f| std::fs::read_dir(f).unwrap().count()), [6, 2]);
     assert_eq!(leftovers(&d), Vec::<String>::new());
+    clear(&d);
+}
+
+#[cfg(unix)]
+const MARK: &str = "MARK'\"\\,;:=[x]%d -y";
+
+/// Not a test: `texts_of_a_project_are_no_orders` starts it with an ffmpeg that writes down how it was called.
+#[cfg(unix)]
+#[test]
+#[ignore = "it is started by another test"]
+fn a_project_full_of_marks() {
+    use crate::media::{Pool, reel, thumbs};
+    let Some(d) = std::env::var_os("RUSTCUT_MARKS").map(PathBuf::from) else { return };
+    let (film, still) = (d.join(format!("{MARK}.mkv")), d.join(format!("{MARK}.png")));
+    let sound = ["-f", "lavfi", "-i", "sine=440:d=4"];
+    let args = ["-map", "0", "-map", "1", "-map", "1", "-map", "1", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le"];
+    let plain = [d.join("a.mkv"), d.join("a.png")];
+    make(&[&["-f", "lavfi", "-i", "testsrc=s=64x36:r=10:d=4"][..], &sound, &args].concat(), &plain[0]);
+    make(&["-f", "lavfi", "-i", "testsrc=s=64x36", "-frames:v", "1"], &plain[1]);
+    std::fs::rename(&plain[0], &film).unwrap();
+    std::fs::rename(&plain[1], &still).unwrap();
+
+    let mut j = serde_json::to_value(crate::model::hostile::full()).unwrap();
+    let mut all = vec![];
+    crate::model::hostile::places(&j, String::new(), |j| j.is_string(), &mut all);
+    let (mut p, mut marked) = (Project::default(), 0);
+    for at in all {
+        let path = at.starts_with("/media/") && at.ends_with("/path");
+        let old = j.pointer(&at).unwrap().clone();
+        let still_there = j.pointer(at.trim_end_matches("/path")).is_some_and(|m| m["still"] == true);
+        *j.pointer_mut(&at).unwrap() = if path { if still_there { &still } else { &film }.to_str().unwrap().into() } else { MARK.into() };
+        match serde_json::from_str::<Project>(&j.to_string()).ok().and_then(|mut p| p.check().is_ok().then_some(p)) {
+            Some(q) => (p, marked) = (q, marked + 1),
+            None => *j.pointer_mut(&at).unwrap() = old,
+        }
+    }
+    println!("{marked} texts marked");
+    assert!(marked > 30 && p.caption_names().iter().any(|n| n.0 == MARK));
+    // the words of the colours are checked, so here they are put back
+    p.media.iter_mut().filter(|m| !m.is_line()).for_each(|m| (m.matrix, m.vcodec) = (MARK.into(), MARK.into()));
+    let some = |still| p.media.iter().find(|m| m.video && m.still == still && !m.is_line()).unwrap();
+    for m in [some(true), some(false)] {
+        thumbs(m);
+        reel(m, 0.5, 5.0);
+        crate::media::tests::proxies(std::slice::from_ref(m));
+        Pool::default().get(1, &crate::media::tests::spec(m, p.fps), 3, true);
+    }
+    let captions = vec![MARK.to_string()];
+    for (name, format) in [("a.mp4", Format::H264), ("a.gif", Format::Gif), ("a", Format::Frames), ("a.mp3", Format::Mp3)] {
+        let r = go(&p, &d.join(format!("{MARK}{name}")), |s| {
+            (s.format, s.chapters, s.captions, s.range) = (format, true, captions.clone(), Some((0, 12)));
+        });
+        println!("{name}: {r:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn texts_of_a_project_are_no_orders() {
+    let d = dir("marks");
+    let bin = d.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let log = d.join("log");
+    for name in ["ffmpeg", "ffprobe"] {
+        let found = std::env::split_paths(&std::env::var_os("PATH").unwrap()).map(|p| p.join(name)).find(|p| p.is_file()).unwrap();
+        let text = format!(
+            "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\nexec '{}' \"$@\"\n",
+            log.display(),
+            found.display()
+        );
+        std::fs::write(bin.join(name), text).unwrap();
+        std::fs::set_permissions(bin.join(name), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    }
+    let path = std::env::join_paths([bin].into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
+    let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+    c.args(["--exact", "export::tests::a_project_full_of_marks", "--ignored", "--nocapture"]).env("RUSTCUT_MARKS", &d).env("PATH", path);
+    let o = c.output().unwrap();
+    println!("{}", String::from_utf8_lossy(&o.stdout));
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let log = std::fs::read_to_string(log).unwrap();
+    let seen: std::collections::BTreeSet<&str> = log.lines().filter(|l| l.contains("MARK")).collect();
+    println!("{seen:#?}");
+    let whole = |l: &&str| ["file:/", "title=MARK", "handler_name=MARK"].iter().any(|w| l.starts_with(w));
+    assert!(seen.len() > 5 && seen.iter().all(whole), "{:#?}", seen.iter().filter(|l| !whole(l)).collect::<Vec<_>>());
+    clear(&d);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn an_export_does_not_leave_out_what_it_could_not_find_out() {
+    let d = dir("shaky");
+    let f = d.join("shaky.mp4");
+    make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=60", "-pix_fmt", "yuv420p"], &f);
+    let mut p = Project { w: 320, h: 180, ..Default::default() };
+    let id = put(&mut p, 0, &f, 0, 10, 0);
+    p.clip_mut(id).unwrap().add_effect(EffectKind::find("steady").unwrap());
+    let set = Settings { path: d.join("o.mp4"), ..settings(&p) };
+    let gpu = Gpu::headless().unwrap();
+    // it dies while the whole file is looked at, or somebody has seen enough
+    for cancel in [false, true] {
+        let prog = Progress::default();
+        std::thread::scope(|s| {
+            s.spawn(|| run(&p, &set, gpu.clone(), &Bank::default(), &prog));
+            while prog.stage.lock().unwrap().is_empty() || prog.done.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                assert!(prog.end.lock().unwrap().is_none(), "it did not look first");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            match cancel {
+                true => prog.stop.store(true, std::sync::atomic::Ordering::Relaxed),
+                false => crate::media::tests::kill(&f),
+            }
+        });
+        let e = prog.end.lock().unwrap().take().unwrap().unwrap_err();
+        assert!(if cancel { e == CANCELLED } else { e.contains("Shake reduction") }, "{e}");
+        assert!(!prog.left.load(std::sync::atomic::Ordering::Relaxed));
+    }
     clear(&d);
 }
 

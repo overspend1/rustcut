@@ -185,7 +185,8 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     let (x, y) = (take(&mut rest, xy), take(&mut rest, xy));
     cell(ed, ui, x, sel, t!("X "), Param::X);
     cell(ed, ui, y, sel, t!("Y "), Param::Y);
-    keys(ed, ui, take(&mut rest, side), all, sel, &[Param::X, Param::Y]);
+    let at = take(&mut rest, side);
+    keys(ed, ui, at, all, sel, &[Param::X, Param::Y]);
     let all = line(ui, theme::ROW);
     let mut rest = all;
     let longer = 60.0 * (crate::lang::now().room - 1.0);

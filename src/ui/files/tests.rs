@@ -1,13 +1,13 @@
 use super::drafts::*;
-use super::saver::Saver;
+use super::saver::{CHANGED, Known, Saver};
 use crate::media::tests::dir;
-use crate::model::Project;
+use crate::model::{Project, replace_file};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 fn work(path: Option<&Path>, w: u32) -> Work {
-    Work { path: path.map(Into::into), project: Arc::new(Project { w, ..Default::default() }) }
+    Work { path: path.map(Into::into), project: Arc::new(Project { w, ..Default::default() }), apart: false }
 }
 /// a process that another test is just starting holds copies of our locks for a moment
 fn soon<T>(mut f: impl FnMut() -> Option<T>) -> T {
@@ -40,10 +40,30 @@ fn drafts_belong_to_one_window() {
 }
 
 #[test]
+fn a_draft_that_can_not_be_opened_is_shown_all_the_same() {
+    let d = dir("baddraft");
+    let film = Path::new("/films/holiday.rustcut");
+    let put = |n: u32, text: &str| std::fs::write(d.join(format!("9-{n}.json")), text).unwrap();
+    let good = serde_json::to_string(&work(Some(film), 640)).unwrap();
+    put(1, &good);
+    put(2, &good.replace("\"fps\":{\"num\":30", "\"fps\":{\"num\":0"));
+    put(3, &good.replace("\"version\":1,", "\"version\":999,\"unheard\":[],"));
+    put(4, "{\"path\":");
+    let mut all = lost(&d);
+    all.sort_by_key(|l| l.slot_name());
+    let name = |l: &Lost| l.work.path.as_deref() == Some(film);
+    assert_eq!(all.iter().map(name).collect::<Vec<_>>(), [true, true, true, false]);
+    let words: Vec<_> = all.iter().map(|l| l.trouble.clone().unwrap_or_default()).collect();
+    assert_eq!(words, ["", "it is damaged", "it needs a newer rustcut", "it is damaged"]);
+    drop(all);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
 fn projects_save_themselves() {
     let d = dir("saver");
     let file = d.join("p.rustcut");
-    let s = Saver::new(d.clone(), || ());
+    let s = Saver::new(d.clone(), Known::default(), || ());
     let most = Duration::from_secs(20);
     // no name yet: a draft, gone once the project has a file
     s.keep(work(None, 100), most);
@@ -69,6 +89,53 @@ fn projects_save_themselves() {
     s.forget();
     s.flush();
     assert_eq!(files(&d.join("autosave")), 0);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn after_a_bug_the_file_stays_as_it_is() {
+    use crate::render::{Gpu, Renderer};
+    use crate::ui::Editor;
+    let d = dir("afterbug");
+    let file = d.join("p.rustcut");
+    Project { w: 100, ..Default::default() }.save(&file).unwrap();
+    let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
+    ed.replace_project(Project::load(&file).unwrap(), Some(file.clone()));
+    ed.files.saver = Some(Saver::new(d.clone(), Known::default(), || ()));
+    let on_disk = || Project::load(&file).unwrap().w;
+    let width = |ed: &mut Editor, w| Arc::make_mut(&mut ed.p).w = w;
+
+    // the last change was whole, but it may be what the next picture panics about: it must not get into the file any more
+    width(&mut ed, 200);
+    ed.hand_over();
+    let (before, opened) = (ed.p.clone(), ed.opened());
+    width(&mut ed, 201);
+    ed.after_a_bug(before, opened);
+    assert_eq!(ed.p.w, 200, "half a change is taken back");
+    ed.flush();
+    assert_eq!(on_disk(), 100);
+    // and so with everything after it
+    width(&mut ed, 300);
+    assert!(!ed.write_now() && ed.files.trouble.is_none());
+    assert_eq!(on_disk(), 100);
+    ed.go(super::Then::New);
+    ed.flush();
+    let l = soon(|| lost(&d.join("autosave")).pop());
+    assert!(l.work.apart && l.work.path.as_ref() == Some(&file) && l.work.project.w == 300);
+    assert_eq!(on_disk(), 100, "both are there");
+
+    // a project that was opened in the frame that went wrong stays, the one before it would land in its file
+    let (before, opened) = (ed.p.clone(), ed.opened());
+    ed.replace_project(Project::load(&file).unwrap(), Some(file.clone()));
+    ed.after_a_bug(before, opened);
+    assert_eq!(ed.p.w, 100);
+    // saved on purpose it goes into the file, and saves itself again
+    width(&mut ed, 400);
+    assert!(ed.trust() && ed.write_now());
+    assert_eq!(on_disk(), 400);
+    width(&mut ed, 401);
+    assert!(ed.write_now());
+    assert_eq!(on_disk(), 401);
     crate::media::tests::clear(&d);
 }
 
@@ -162,13 +229,203 @@ fn many_projects_do_not_pile_up() {
     crate::media::tests::clear(&d);
 }
 
+/// A disk was not plugged in: once it is, everything that needed its file works, without a restart.
+#[test]
+fn a_file_that_comes_back_is_whole_again() {
+    use crate::audio::Heard;
+    use crate::media::{camera_progress, camera_way, people_at, people_going, probe, tests::make};
+    use crate::model::{EffectKind, Media};
+    use crate::render::{Gpu, Renderer};
+    use crate::ui::Editor;
+    let d = dir("comesback");
+    let (f, away) = (d.join("film.mp4"), d.join("elsewhere.mp4"));
+    make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=1", "-f", "lavfi", "-i", "sine=440:d=1", "-pix_fmt", "yuv420p"], &f);
+    let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
+    ed.settings.proxies = crate::ui::settings::UseProxies::Never;
+    let mut p = Project::default();
+    let id = p.id();
+    p.media.push(Media { id, ..probe(&f).unwrap() });
+    let (kind, clip) = p.clip_from(id, 0).unwrap();
+    p.place(kind, clip);
+    p.tracks[0].clips[0].add_effect(EffectKind::find("people").unwrap());
+    let m = p.media[0].clone();
+    std::fs::rename(&f, &away).unwrap();
+    p.save(&d.join("p.rustcut")).unwrap();
+    ed.replace_project(Project::default(), None);
+    ed.open(&d.join("p.rustcut"));
+    let wait = |ed: &mut Editor, done: &dyn Fn(&mut Editor) -> bool, what: &str| {
+        let start = std::time::Instant::now();
+        while !done(ed) {
+            assert!(start.elapsed().as_secs() < 60, "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+            ed.tick();
+        }
+    };
+    let sound = |ed: &Editor| ed.bank.get(&ed.p, &m, Heard::plain()).is_some();
+    let part = (0.0, 1.0);
+    let broken = |ed: &mut Editor| {
+        camera_way(&m, false);
+        let _ = people_at(&m, 0.0, part);
+        sound(ed);
+        let known = ed.bank.error(&m, Heard::plain()).is_some() && camera_progress(&m.path) == Some(Err(()));
+        known && people_going(&m, part).failed.is_some() && ed.has_missing()
+    };
+    wait(&mut ed, &broken, "nobody noticed");
+    assert!(ed.files.show_missing, "the window that helps to find it");
+    assert!(ed.toasts.iter().all(|t| !t.1), "a file that is away says so by itself: {:?}", ed.toasts);
+    std::fs::rename(&away, &f).unwrap();
+    let whole = |ed: &mut Editor| {
+        let seen = ed.strips.get(&f).is_some_and(|s| s.is_some()) && camera_way(&m, false).is_some();
+        sound(ed) && seen && people_going(&m, part).failed.is_none() && !ed.has_missing()
+    };
+    wait(&mut ed, &whole, "it is still broken");
+
+    // one that is there and can not be heard says so, once
+    let bad = d.join("bad.wav");
+    std::fs::write(&bad, "x").unwrap();
+    let id = ed.edit().id();
+    let new = Media { id, path: bad.clone(), name: "bad.wav".into(), audio: true, dur: 2.0, ..Default::default() };
+    ed.edit().media.push(new.clone());
+    let told = |ed: &Editor| ed.toasts.iter().filter(|t| t.0.starts_with("bad.wav has no sound")).count();
+    wait(&mut ed, &|ed| told(ed) + ed.bank.get(&ed.p, &new, Heard::plain()).iter().count() > 0, "nobody says why it is silent");
+    ed.try_again(false);
+    wait(&mut ed, &|ed| ed.bank.get(&ed.p, &new, Heard::plain()).is_none() && ed.bank.error(&new, Heard::plain()).is_some(), "again");
+    ed.tick();
+    assert_eq!(told(&ed), 1);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn what_somebody_else_wrote_is_not_lost() {
+    let d = dir("clash");
+    let file = d.join("p.rustcut");
+    let (mine, theirs) = (Known::default(), Project { w: 640, ..Default::default() });
+    let s = Saver::new(d.clone(), mine.clone(), || ());
+    let write = |w| {
+        s.keep(work(Some(&file), w), Duration::from_secs(20));
+        s.flush();
+        s.written.try_iter().last().unwrap().1
+    };
+    work(None, 100).project.save(&file).unwrap();
+    mine.set(Some(&file));
+    write(101).unwrap();
+    write(102).unwrap();
+    theirs.save(&file).unwrap();
+    assert_eq!(write(103).unwrap_err(), CHANGED);
+    assert_eq!((Project::load(&file).unwrap().w, files(&d.join("autosave"))), (640, 1), "theirs is in the file, ours is a draft");
+    // written again without a change is still the same
+    work(None, 102).project.save(&file).unwrap();
+    write(104).unwrap();
+    theirs.save(&file).unwrap();
+    assert!(write(105).is_err());
+    mine.set(None);
+    write(106).unwrap();
+    let kept = std::fs::read_dir(d.join("backups/p")).unwrap().map(|e| Project::load(&e.unwrap().path()).unwrap().w);
+    assert!(kept.collect::<Vec<_>>().contains(&640), "theirs can be found again");
+    assert_eq!((Project::load(&file).unwrap().w, files(&d.join("autosave"))), (106, 0));
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn a_clock_that_was_wrong_costs_no_backups() {
+    let d = dir("clock");
+    let p = d.join("p.rustcut");
+    let all = || {
+        let mut all: Vec<_> = std::fs::read_dir(d.join("b/p")).unwrap().map(|e| e.unwrap().path()).collect();
+        all.sort();
+        all
+    };
+    for i in 0..10 {
+        std::fs::write(&p, format!("future {i}")).unwrap();
+        backup(&d.join("b"), &p);
+        let new = all().pop().unwrap();
+        let name = new.file_name().unwrap().to_str().unwrap().to_string();
+        let number = name.rsplit([' ', '.']).nth(1).unwrap();
+        if i == 0 {
+            std::fs::rename(&new, new.with_file_name(name.replace(number, "4000000000000"))).unwrap();
+        }
+    }
+    for i in 0..4 {
+        std::fs::write(&p, format!("now {i}")).unwrap();
+        backup(&d.join("b"), &p);
+    }
+    let last: Vec<_> = all().iter().rev().take(4).map(|p| std::fs::read_to_string(p).unwrap()).collect();
+    assert_eq!((last, all().len()), (vec!["now 3".into(), "now 2".into(), "now 1".into(), "now 0".into()], 10));
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn odd_names_are_saved_and_backed_up() {
+    let d = dir("names");
+    let long = "Ж".repeat(120);
+    for name in [long.as_str(), "%s 'a' $(x) #1", "-n", " .hidden", "日本語 🎬", "a.b.c"] {
+        let p = d.join(format!("{name}.rustcut"));
+        for w in [100, 200] {
+            work(None, w).project.save(&p).unwrap();
+            backup(&d.join("b"), &p);
+        }
+        assert_eq!(Project::load(&p).unwrap().w, 200);
+    }
+    let kept = std::fs::read_dir(d.join("b")).unwrap().map(|f| files(&f.unwrap().path())).collect::<Vec<_>>();
+    assert_eq!(kept, [2; 6]);
+    assert_eq!(files(&d), 7, "nothing unfinished is left");
+    crate::media::tests::clear(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_and_its_rights_stay() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let d = dir("link");
+    let (real, link) = (d.join("real.rustcut"), d.join("link.rustcut"));
+    replace_file(&real, b"a").unwrap();
+    std::fs::set_permissions(&real, PermissionsExt::from_mode(0o600)).unwrap();
+    symlink(&real, &link).unwrap();
+    replace_file(&link, b"b").unwrap();
+    assert_eq!((std::fs::read(&real).unwrap(), link.is_symlink()), (b"b".to_vec(), true));
+    assert_eq!(real.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let one = claim(&d, &link).unwrap();
+    assert!(claim(&d, &real).is_none(), "the same project under another name");
+    drop(one);
+    std::fs::set_permissions(&d, PermissionsExt::from_mode(0o500)).unwrap();
+    if std::fs::File::create(d.join("x")).is_err() {
+        assert!(replace_file(&real, b"c").is_err());
+        assert_eq!(std::fs::read(&real).unwrap(), b"b");
+    }
+    std::fs::set_permissions(&d, PermissionsExt::from_mode(0o700)).unwrap();
+    crate::media::tests::clear(&d);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_held_for_a_moment_is_saved() {
+    let d = dir("moment");
+    let p = d.join("p.rustcut");
+    replace_file(&p, b"a").unwrap();
+    let held = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::File::options().read(true), 1).open(&p).unwrap();
+    let let_go = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(held);
+    });
+    replace_file(&p, b"b").unwrap();
+    let_go.join().unwrap();
+    assert_eq!(std::fs::read(&p).unwrap(), b"b");
+    let deep = (0..12).fold(d.clone(), |d, _| d.join("a folder with a long name"));
+    std::fs::create_dir_all(&deep).unwrap();
+    replace_file(&deep.join("p.rustcut"), b"c").unwrap();
+    assert_eq!(std::fs::read(deep.join("p.rustcut")).unwrap(), b"c");
+    crate::media::tests::clear(&d);
+}
+
 #[test]
 fn a_yes_to_a_computer_counts_everywhere() {
     use crate::model::{Media, away::held};
     use crate::render::{Gpu, Renderer};
     use crate::ui::Editor;
     let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
-    let far = r"\\far-away\films\a.mp4";
+    // the settings of the tests stay on the disk
+    let computer = format!("far-away-{}", std::process::id());
+    let far = &format!(r"\\{computer}\films\a.mp4");
     let mut p =
         Project { media: vec![Media { id: 1, path: far.into(), dur: 1.0, ..Default::default() }], next_id: 5, ..Default::default() };
     p.check().unwrap();
@@ -177,9 +434,39 @@ fn a_yes_to_a_computer_counts_everywhere() {
     ed.commit();
     ed.look_for_missing();
     assert!(held(&ed.p.media[0].path) && ed.files.show_missing);
-    ed.connect("far-away");
+    ed.connect(&computer);
     assert_eq!((ed.p.media[0].path.as_path(), ed.saved.media[0].path.as_path()), (Path::new(far), Path::new(far)));
     ed.undo();
     assert_eq!((ed.p.w, ed.p.media[0].path.as_path()), (1920, Path::new(far)));
-    assert!(ed.settings.computers.contains(&"far-away".to_string()));
+    assert!(ed.settings.computers.contains(&computer));
+}
+
+/// Not a test: `everything_is_on_the_disk_before_it_gets_its_name` looks at what this asks of the system.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "it is started by another test"]
+fn saves_once() {
+    let Some(d) = std::env::var_os("RUSTCUT_TRACED").map(std::path::PathBuf::from) else { return };
+    replace_file(&d.join("p.rustcut"), b"a").unwrap();
+    crate::update::tests::prepare(&d.join("new"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn everything_is_on_the_disk_before_it_gets_its_name() {
+    let d = dir("traced");
+    let log = d.join("log");
+    let mut c = std::process::Command::new("strace");
+    c.args(["-f", "-qq", "-y", "-e", "trace=fsync,rename,renameat,renameat2", "-o"]).arg(&log).arg(std::env::current_exe().unwrap());
+    c.args(["--exact", "ui::files::tests::saves_once", "--ignored"]).env("RUSTCUT_TRACED", &d);
+    if !c.output().is_ok_and(|o| o.status.success()) {
+        return println!("no strace here, nothing was looked at");
+    }
+    let log = std::fs::read_to_string(log).unwrap();
+    let at =
+        |what: &[&str]| log.lines().position(|l| what.iter().all(|w| l.contains(w))).unwrap_or_else(|| panic!("no {what:?} in\n{log}"));
+    let (file, name, folder) = (at(&["fsync(", ".tmp>"]), at(&["rename", "p.rustcut"]), at(&["fsync(", &format!("{}>", d.display())]));
+    assert!(file < name && name < folder, "{log}");
+    at(&["fsync(", "new-file>"]);
+    crate::media::tests::clear(&d);
 }

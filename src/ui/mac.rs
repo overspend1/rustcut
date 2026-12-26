@@ -28,6 +28,7 @@ pub fn prepare() {
         &[ns_string!("NSTreatUnknownArgumentsAsOpen"), ns_string!("ApplePressAndHoldEnabled")],
         &[ns_string!("NO") as &AnyObject, ns_string!("NO")],
     );
+    // SAFETY: the values are texts, as these defaults want them
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&no) };
     // a hidden window is slowed down otherwise, and its export with it
     let info = NSProcessInfo::processInfo();
@@ -35,13 +36,20 @@ pub fn prepare() {
     std::mem::forget(awake);
     // files to open arrive before the window does, and only now winit's delegate is there to be taught
     let teach = RcBlock::new(|_| {
-        let Some(class) = AnyClass::get(c"WinitApplicationDelegate") else { return };
-        let class = class as *const AnyClass as *mut AnyClass;
-        unsafe {
-            let open: Imp = std::mem::transmute(open as extern "C-unwind" fn(_, _, _, _));
-            let quit: Imp = std::mem::transmute(quit as extern "C-unwind" fn(_, _, _) -> _);
-            ffi::class_addMethod(class, sel!(application:openURLs:), open, c"v@:@@".as_ptr());
-            ffi::class_addMethod(class, sel!(applicationShouldTerminate:), quit, c"Q@:@".as_ptr());
+        let taught = AnyClass::get(c"WinitApplicationDelegate").map(|class| {
+            let class = class as *const AnyClass as *mut AnyClass;
+            // SAFETY: both functions take and give what their letters say, and what macOS calls these two with
+            unsafe {
+                let open: Imp = std::mem::transmute(open as extern "C-unwind" fn(_, _, _, _));
+                let quit: Imp = std::mem::transmute(quit as extern "C-unwind" fn(_, _, _) -> _);
+                let open = ffi::class_addMethod(class, sel!(application:openURLs:), open, c"v@:@@".as_ptr());
+                let quit = ffi::class_addMethod(class, sel!(applicationShouldTerminate:), quit, c"Q@:@".as_ptr());
+                [open, quit].map(|b| b.as_bool())
+            }
+        });
+        // A new winit can have another class or methods of its own. tools/try-mac.sh looks for this line.
+        if taught != Some([true; 2]) {
+            eprintln!("WINIT HAS CHANGED: [files from the Finder, question before Cmd+Q] are {taught:?}, see ui/mac.rs");
         }
         // the system asks a delegate only once what it can do
         let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
@@ -50,6 +58,7 @@ pub fn prepare() {
         app.setDelegate(winit.as_deref());
     });
     let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: the block lives in the observer, which nobody takes away
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(NSApplicationWillFinishLaunchingNotification), None, None, &teach) };
 }
 

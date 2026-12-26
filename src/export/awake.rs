@@ -44,6 +44,7 @@ fn windows(_on: bool, _screen: bool) {
         const SYSTEM_REQUIRED: u32 = 1;
         const DISPLAY_REQUIRED: u32 = 2;
         let what = if _screen { SYSTEM_REQUIRED | DISPLAY_REQUIRED } else { SYSTEM_REQUIRED };
+        // SAFETY: it takes only flags
         unsafe { SetThreadExecutionState(if _on { CONTINUOUS | what } else { CONTINUOUS }) };
     }
 }

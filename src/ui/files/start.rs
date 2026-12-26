@@ -242,9 +242,22 @@ fn recent(ed: &mut Editor, ui: &mut Ui) {
         }
     });
     let files = ed.settings.recent.clone();
-    for (i, rect) in cards(ui, files.len() + 1).into_iter().enumerate() {
+    for (i, rect) in cards(ui, files.len() + 2).into_iter().enumerate() {
         let pic = rect.with_max_y(rect.bottom() - WORDS);
-        let Some(path) = i.checked_sub(1).map(|i| &files[i]) else {
+        if i == 1 {
+            let r = ui.interact(rect, ui.scope_id().with("templates"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("Templates")));
+            ui.painter().rect_filled(pic, theme::ROUND, theme::BACK);
+            empty(ui, pic, icons::LAYOUT, "Templates", "Ready videos that only need your clips");
+            if r.contains_pointer() || r.has_focus() {
+                ring(ui.painter(), pic, r.has_focus());
+            }
+            if r.clicked() {
+                ed.show_templates();
+            }
+            continue;
+        }
+        let Some(path) = i.checked_sub(2).map(|i| &files[i]) else {
             // the first card is the empty project that waits behind this page
             let r = ui.interact(rect, ui.scope_id().with("new"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("New project")));
@@ -315,11 +328,17 @@ fn drafts(ed: &mut Editor, ui: &mut Ui) {
         // the pictures are numbered as they were at the start
         image(ui.painter(), pic, ed.files.start.about.get(&What::Draft(l.number)));
         let name = l.work.path.as_ref().and_then(|p| p.file_stem()).map_or(t!("Project without a name").into(), |s| s.to_string_lossy());
-        let p = &l.work.project;
-        words(ui, rect, &name, &tf!("{}, {}. Not saved when rustcut closed", clock(p.main_secs()), ago(l.age)), theme::DIM);
+        match &l.trouble {
+            None if l.work.apart => words(ui, rect, &name, t!(super::AFTER_A_BUG), theme::DIM),
+            None => {
+                let about = tf!("{}, {}. Not saved when rustcut closed", clock(l.work.project.main_secs()), ago(l.age));
+                words(ui, rect, &name, &about, theme::DIM)
+            }
+            Some(e) => words(ui, rect, &name, &tf!("Can not be opened: {e}"), theme::BAD),
+        }
         let low = Rect::from_min_max(pos2(pic.left() + 6.0, pic.bottom() - theme::BAR - 6.0), pic.max - vec2(6.0, 6.0));
         let mut ui = ui.new_child(UiBuilder::new().max_rect(low).id_salt(i).layout(Layout::left_to_right(Align::Center)));
-        if ui.add(main("Continue")).clicked() {
+        if l.trouble.is_none() && ui.add(main("Continue")).clicked() {
             open = Some(i);
         }
         if ui.add(big("Delete")).on_hover_text(t!("Throw this draft away")).clicked() {

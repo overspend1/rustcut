@@ -67,6 +67,14 @@ pub fn open(ed: &mut Editor, alone: bool) {
 }
 
 impl State {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+    /// another project is opened
+    pub fn forget(&mut self) {
+        self.run.iter().for_each(|r| r.prog.stop.store(true, Ordering::Relaxed));
+        *self = Default::default();
+    }
     pub fn part(&self) -> Option<f32> {
         self.run.as_ref().map(|r| r.prog.part())
     }
@@ -109,6 +117,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     }
     let mut open = st.open;
     window(ctx, TITLE, "speech", &mut open, 440.0, None, |ui| {
+        crate::ui::tutorial::spot(ui, "speech", ui.max_rect().with_max_y(ui.max_rect().top() + 60.0));
         ui.spacing_mut().item_spacing.y = 8.0;
         if st.run.is_some() {
             running(ui, &mut st);
@@ -318,14 +327,19 @@ fn heard_before(p: &Project) -> Vec<(String, usize)> {
 
 fn begin(ed: &mut Editor, st: &mut State) {
     let c = ed.settings.speech.clone();
-    let Some(path) = MODELS[model(&c)].item.path() else { return };
+    let item = MODELS[model(&c)].item;
+    let Some(path) = item.path() else { return };
     let who = if st.alone { Who::Clips(st.clips.clone()) } else { Who::Tracks(st.tracks.clone().unwrap_or_else(|| speech::speaks(&ed.p))) };
     let order = Order { who, model: path, language: c.language.clone(), card: model(&c) == 1 };
     let (prog, p, bank) = (Arc::new(Progress::default()), ed.p.clone(), ed.bank.clone());
     st.run = Some(Run { prog: prog.clone(), p: p.clone(), opened: ed.opened() });
     let keep = st.keep;
     ed.spawn_here(move || {
-        let r = speech::listen(&p, &bank, &order, &prog);
+        let r = if item.right() {
+            speech::listen(&p, &bank, &order, &prog)
+        } else {
+            Err(t!("The file that listens was damaged and is deleted. Fetch it again").into())
+        };
         Msg::Do(Box::new(move |ed| {
             let mine = |r: &mut Run| Arc::ptr_eq(&r.prog, &prog);
             let Some(run) = ed.speech.run.take_if(mine) else { return };

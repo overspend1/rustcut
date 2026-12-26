@@ -14,9 +14,9 @@ use std::time::{Duration, SystemTime};
 /// itself, but gets it wrong after a seek in transport streams, so it is told to leave it alone.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Inside {
-    /// where the file begins, for its sound
+    /// where the file begins, seeking counts from there
     pub start: f64,
-    /// Where its pictures begin. Encoders let the sound start a few milliseconds before the picture, that is
+    /// Our 0, for picture and sound. Encoders let the sound start a few milliseconds before the picture, that is
     /// evened out: this is whole frames away from the first picture, and at most half a frame from `start`.
     pub video: f64,
     /// seconds to seek further back, for files without a list of their key frames
@@ -37,8 +37,7 @@ pub struct Grid {
     pub turn: Option<f64>,
 }
 
-fn grid(path: &Path) -> Option<Grid> {
-    let j = ask(path, &["-show_stream_groups"]).ok()?.0;
+fn grid(j: &Value) -> Option<Grid> {
     j["stream_groups"].as_array()?.iter().enumerate().find_map(|(group, g)| {
         let c = &g["components"][0];
         let on = g["disposition"]["default"] == 1 && number(&c["nb_tiles"])? > 1.0;
@@ -84,9 +83,15 @@ pub fn inside(path: &Path) -> Inside {
 pub(super) fn note(path: &Path, j: &Value) -> Inside {
     let start = number(&j["format"]["start_time"]).unwrap_or(0.0);
     let v = j["streams"].as_array().and_then(|s| s.iter().find(|s| is_video(s)));
+    // a busy computer may have had no room for ffprobe, the next one who asks tries again
+    let mut sure = j["format"].is_object();
     let mut t = Inside { start, video: start, early: 0.0, hlg: false, grid: None, kind: 0 };
     if let Some(v) = v {
-        t.grid = if is_heif(j) { grid(path) } else { None };
+        if is_heif(j) {
+            let groups = ask(path, &["-show_stream_groups"]).map(|r| r.0).unwrap_or_default();
+            sure &= groups.is_object();
+            t.grid = grid(&groups);
+        }
         let mut h = std::hash::DefaultHasher::new();
         ["codec_name", "pix_fmt", "width", "height", "field_order"].map(|k| v[k].to_string()).hash(&mut h);
         t.kind = h.finish();
@@ -98,7 +103,9 @@ pub(super) fn note(path: &Path, j: &Value) -> Inside {
             t.early = key_gap(path) * 1.5 + 0.5;
         }
     }
-    SEEN.lock().unwrap().insert(path.to_path_buf(), (changed(path), t));
+    if sure {
+        SEEN.lock().unwrap().insert(path.to_path_buf(), (changed(path), t));
+    }
     t
 }
 
@@ -118,7 +125,8 @@ pub(super) fn packets(path: &Path, more: &[&str]) -> Vec<(f64, f64, bool)> {
         c.args(["-v", "quiet", "-select_streams", stream, "-show_entries", "packet=pts_time,duration_time,flags", "-of", "csv=p=0"])
             .args(more);
         open(&mut c, path);
-        let out = c.stdout(Stdio::piped()).output();
+        // without an index all of the file is read
+        let out = within(c, Duration::from_secs(600));
         let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         let line = |l: &str| {
             let mut f = l.split(',');

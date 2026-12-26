@@ -39,6 +39,7 @@ pub fn wants(args: &[String]) -> bool {
 pub fn run(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     #[cfg(windows)]
+    // SAFETY: it takes a number and only says no when there is no console
     unsafe {
         unsafe extern "system" {
             fn AttachConsole(process: u32) -> i32;
@@ -93,7 +94,7 @@ fn render(args: &[&str]) -> Result<(), String> {
     });
     let (n, t) = (prog.done.load(Ordering::Relaxed), start.elapsed().as_secs_f64());
     let file = prog.end.lock().unwrap().take().unwrap()?;
-    prog.note.lock().unwrap().iter().for_each(|n| println!("{n}"));
+    prog.notes.lock().unwrap().iter().for_each(|n| println!("{n}"));
     println!("{} written: {n} frames in {t:.1} s, {:.0} fps, {}", file.display(), n as f64 / t, prog.encoder.lock().unwrap());
     Ok(())
 }

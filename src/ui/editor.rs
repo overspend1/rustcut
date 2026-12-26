@@ -8,7 +8,7 @@ use crate::ui::preview::Overlay;
 use crate::ui::settings::{Settings, UseProxies};
 use crate::ui::source::Viewer;
 use crate::ui::thumbs::Strip;
-use crate::update::{self, Channel, Offer, Update};
+use crate::update::{self, Channel, Offer, State, Update};
 use eframe::egui;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -453,6 +453,13 @@ impl Editor {
                 self.edit().drop_emptied(&base);
             }
             self.edit().settle_lines();
+            // one that was not right before must not stop all work
+            if let Err(why) = self.edit().as_saved()
+                && (*self.base).clone().as_saved().is_ok()
+            {
+                self.p = self.base.clone();
+                self.complain(why);
+            }
             // a clip that found no room went home, and the track it was offered is gone again
             if !nothing(self) {
                 let mine = self.selected();
@@ -534,6 +541,40 @@ impl Editor {
         self.sel.retain(|id| p.find(*id).is_some());
     }
 
+    /// Everything of the window that is about the project it had open begins anew: jobs, numbers of clips and files, what is shown of
+    /// them. There is no `..`, so a new field has to be put on one of the two sides.
+    fn leave_project(&mut self) {
+        #[rustfmt::skip]
+        let Editor {
+            // `replace_project` itself
+            p: _, base: _, saved: _, undo: _, forgotten: _, redo: _, path: _, sel: _, clipboard: _, bank: _, strips: _, exact: _, renderer: _,
+            opened: _, importing: _, rate: _, held: _, listen: _, at: _, scroll: _, zoom_fit: _,
+            // the window
+            ctx: _, field: _, looping: _, player: _, reel: _, cut: _, swatches: _, points: _, proxies: _, settings: _, settings_view: _,
+            search: _, luts: _, scopes: _, freesound: _, show_panel: _, scale: _, snap: _, ripple: _, blade: _, ended: _, open_tab: _,
+            show_keys: _, crop_shape: _, dropped: _, over_tracks: _, source_focus: _, fullscreen: _, sharp: _, overlay: _,
+            show_export: _, show_settings: _, tutorial: _, templates: _, clicked: _, toasts: _, lacks: _, asking: _, strips_open: _, update: _, declined: _, looked: _,
+            busy: _, updating: _, restart_after: _, restart: _, later: _, tx: _, rx: _, people_from: _,
+            // the project
+            trial, tried, typing, pasting, keys, files, export, music, record, lines, prompter, captions, speech, spectrum, loud, skim,
+            focus_text, focus_name, cropping, start_crop, masking, draw, layouts, tracing, pipette, capture, source, lit, viewer, mixer,
+        } = self;
+        *typing = None;
+        (*trial, *pasting, *skim, *pipette, *source, *lit, viewer.expect) = (None, None, None, None, None, None, None);
+        [tried, focus_text, focus_name, cropping, start_crop, capture].into_iter().for_each(|on| *on = false);
+        (*music, *lines, *captions, *loud, *tracing) = Default::default();
+        (draw.tool, layouts.open) = (None, None);
+        masking.close();
+        mixer.forget();
+        keys.forget();
+        files.forget();
+        export.forget();
+        record.forget();
+        prompter.forget();
+        speech.forget();
+        spectrum.forget();
+    }
+
     /// load another project, with a clean history
     pub fn replace_project(&mut self, p: Project, path: Option<PathBuf>) {
         self.play(0.0);
@@ -544,6 +585,7 @@ impl Editor {
         let files: BTreeSet<&Path> = p.media.iter().chain(&self.p.media).map(|m| m.path.as_path()).collect();
         self.strips.retain(|path, s| s.is_none() || files.contains(path.as_path()));
         self.bank.keep_only(&files);
+        self.try_again(false);
         self.renderer.pool.forget();
         self.p = Arc::new(p);
         self.base = self.p.clone();
@@ -556,12 +598,13 @@ impl Editor {
         if std::mem::take(&mut self.importing) > 0 {
             self.say("The files that were still coming in belong to the other project, so they are left out");
         }
+<<<<<<< HEAD
         self.lines = Default::default();
         self.multicam.forget();
+=======
+>>>>>>> join
         self.exact.get_mut().forget_all();
-        self.music = Default::default(); // what is still being looked for belongs to the other one
-        (self.source, self.lit, self.pasting) = (None, None, None);
-        self.viewer.expect = None;
+        self.leave_project();
         self.path = path;
         self.seek(0);
         self.zoom_fit = true;
@@ -798,6 +841,17 @@ impl Editor {
         let ctx = self.ctx.clone();
         update::accept(&self.update, offer, move || ctx.request_repaint());
     }
+    /// Closes the window, the update goes in after it. Stays open when there is nothing to put in.
+    pub fn restart_to_update(&mut self) {
+        let gone = matches!(&*self.update.lock().unwrap(), State::Ready(r) if !update::intact(r));
+        if gone {
+            let why = t!("The downloaded update is gone, somebody has deleted it. Look for updates again in the settings");
+            *self.update.lock().unwrap() = State::Failed(why.into());
+            return self.complain(why);
+        }
+        self.restart = true;
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
     pub fn channel(&self) -> Channel {
         self.settings.channel.unwrap_or(Channel::mine())
     }
@@ -832,6 +886,15 @@ impl Editor {
 
     // files and background work
 
+    /// Forget everything that did not work with files. `back`: some of them were away and are there again.
+    pub(super) fn try_again(&mut self, back: bool) {
+        self.strips.retain(|_, s| s.is_some());
+        self.exact.get_mut().forget_failures();
+        self.bank.forget_failures(back);
+        self.mixer.listen_again();
+        crate::media::forget_failures();
+    }
+
     pub fn say(&mut self, text: impl Into<String>) {
         self.toasts.push((t!(&text.into()).into(), false, Instant::now()));
     }
@@ -848,7 +911,7 @@ impl Editor {
                     (Some(_), None) => {
                         ed.toasts.clear(); // or "It still does not work" stands beside it
                         ed.say("It works now, videos can be opened");
-                        ed.strips.retain(|_, s| s.is_some()); // their thumbnails could not be made before
+                        ed.try_again(false);
                     }
                     _ => {}
                 }
@@ -1027,6 +1090,7 @@ impl Editor {
         if let Some(n) = crate::media::hardware_news() {
             self.say(n);
         }
+        self.watch_files();
         self.lines_tick();
         self.thumbs_tick();
         self.record_tick();
@@ -1108,8 +1172,7 @@ impl Editor {
                 let folder = new.path.parent().unwrap_or(Path::new("")).to_path_buf();
                 let p = self.edit();
                 if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
-                    let (parts, beats, credit) = (std::mem::take(&mut m.parts), std::mem::take(&mut m.beats), m.credit.take());
-                    *m = Media { id, parts, beats, credit, ..new };
+                    *m = std::mem::take(m).found_as(new);
                 }
                 let n = p.relink(&folder);
                 if n > 0 {
@@ -1205,10 +1268,45 @@ fn folders_give_the_files_in_them() {
 fn a_file_that_is_found_keeps_what_was_done_to_it() {
     use crate::render::{Gpu, Renderer};
     let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
-    let old = Media { id: 1, dur: 9.0, beats: Beats { at: vec![1.0, 2.0], bar: 4, first: 0 }, ..Default::default() };
-    ed.edit().media.push(old.clone());
-    ed.receive(Msg::Found(1, Ok(Media { path: "there.wav".into(), beats: Beats::default(), ..old.clone() })));
-    assert_eq!((&ed.p.media[0].path, &ed.p.media[0].beats), (&PathBuf::from("there.wav"), &old.beats));
+    let at = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [-0.1, 0.1]];
+    let trail = Trail { fps: Fps { num: 30, den: 1 }, first: 0, spots: vec![Sight { at, sure: 1.0 }; 90] };
+    let face = Trace { id: 5, name: "Face".into(), flat: false, smooth: 0.0, hand: Default::default(), trail: trail.into() };
+    let old = Media {
+        id: 1,
+        path: "gone.mp4".into(),
+        video: true,
+        w: 1920,
+        h: 1080,
+        fps: 30.0,
+        dur: 9.0,
+        globe: true,
+        parts: vec![Part { name: "good".into(), from: 1.0, to: 2.0 }],
+        traces: vec![face],
+        beats: Beats { at: vec![1.0, 2.0], bar: 4, first: 0 },
+        ..Default::default()
+    };
+    ed.replace_project(Project { media: vec![old.clone()], next_id: 10, ..Default::default() }, None);
+    let mut c = Clip::new(9, Kind::Media(1), 0, 60);
+    c.add_effect(EffectKind::find("hide").unwrap());
+    let stick = Stick { to: 5, place: true, size: true, turn: true, rest: at };
+    c.effects[0].stick = Some(stick);
+    ed.edit().tracks[0].clips.push(c);
+    ed.settle();
+
+    let new = Media {
+        path: "there.mp4".into(),
+        dur: 8.0,
+        globe: false,
+        id: 0,
+        parts: vec![],
+        traces: vec![],
+        beats: Beats::default(),
+        ..old.clone()
+    };
+    ed.receive(Msg::Found(1, Ok(new.clone())));
+    ed.settle();
+    assert_eq!(ed.p.media[0], Media { path: new.path, dur: 8.0, ..old });
+    assert_eq!(ed.p.tracks[0].clips[0].effects[0].stick, Some(stick), "the blur stays on the face");
 }
 
 /// A big folder is still being looked at, or a file that takes the place of another one, and somebody opens the next project.

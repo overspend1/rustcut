@@ -281,6 +281,12 @@ fn sole<'a>(ed: &Editor, seen: &'a [Seen]) -> Option<&'a Seen> {
 pub fn edit(ed: &mut Editor, drag: &mut Option<Drag>, r: &Response, v: View, ui: &Ui) -> bool {
     let p = ed.p.clone();
     let seen = seen(&mut ed.renderer, &p, v);
+    if v.pick && ed.tutorial.tour.is_some() {
+        for s in &seen {
+            let edges = Rect::from_points(&s.quad.map(|q| v.show(q)));
+            crate::ui::tutorial::spot(ui, ("seen", s.id), edges);
+        }
+    }
     let mine = ed.selected();
     let top = |at: Pos2| seen.iter().rev().find(|s| !s.lock && (v.pick && !s.adjust || mine.contains(&s.id)) && s.has(v.find(at), v));
     let grab = |ed: &Editor, at: Pos2, alt: bool| {
@@ -299,7 +305,10 @@ pub fn edit(ed: &mut Editor, drag: &mut Option<Drag>, r: &Response, v: View, ui:
         let h = own.and_then(|h| h.at(at, alt, p.clip(s.id).and_then(dotted), s.has(v.find(at), v))).or_else(|| {
             let c = p.clip(s.id).filter(|_| !alt)?;
             let canvas = vec2(p.w as f32, p.h as f32);
-            let near = |t: &i64| v.show(goes(&p, c, *t as f64, s.natural, canvas, &s.leads)).distance(at) < 7.0;
+            let dot = |t: f64| v.show(goes(&p, c, t, s.natural, canvas, &s.leads));
+            // where the clip is itself one means the clip, or it could never leave its first key
+            let here = dot((v.head - c.start) as f64);
+            let near = |t: &i64| dot(*t as f64).distance(at) < 7.0 && dot(*t as f64).distance(here) > 7.0;
             stops(c).into_iter().find(near).map(Grab::Key)
         });
         Some((h?, s.id))
