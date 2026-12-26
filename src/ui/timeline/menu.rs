@@ -93,6 +93,8 @@ fn lines(ed: &mut Editor, v: &mut View, ui: &mut egui::Ui) {
         item(ed, ui, Action::OpenCompound, line.is_some());
         item(ed, ui, Action::TakeApart, line.is_some());
         item(ed, ui, Action::MakeIndependent, line.is_some_and(|m| ed.p.uses(m) > 1));
+        ui.separator();
+        item(ed, ui, Action::MakeMulticam, true);
     });
     ui.separator();
     item(ed, ui, Action::Freeze, media && kind == TrackKind::Video);

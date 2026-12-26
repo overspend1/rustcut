@@ -3,7 +3,7 @@ use crate::audio::{Lost, Shows, Voices, clearness, sync_all};
 use crate::model::*;
 use crate::render::Renderer;
 use crate::ui::inspector::{Sel, row};
-use crate::ui::widgets::{self, big, choice, dropdown, elide, icons, item, main, ring, tip, toggle, window};
+use crate::ui::widgets::{self, big, choice, dropdown, elide, icons, main, ring, tip, toggle, window};
 use crate::ui::{Action, Editor, Msg, library, theme};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Painter, Rangef, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use eframe::{egui_wgpu, wgpu};
@@ -842,12 +842,7 @@ pub fn label(p: &Project, c: &Clip) -> Option<String> {
 
 /// the lines of the menu of a clip
 pub fn menu(ed: &mut Editor, ui: &mut Ui, c: &Clip) {
-    let Some(on) = ed.p.camera_of(c) else {
-        if ed.sel.len() > 1 {
-            item(ed, ui, Action::MakeMulticam, true);
-        }
-        return;
-    };
+    let Some(on) = ed.p.camera_of(c) else { return };
     let all = ed.p.media_of(c).map(|m| ed.p.cameras(m)).unwrap_or_default();
     ui.menu_button(t!("Camera"), |ui| {
         ui.set_min_width(200.0);
