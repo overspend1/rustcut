@@ -184,3 +184,46 @@ fn cameras_in_a_room() {
     }
     println!("strangers: {wrong} of 12 were put somewhere");
 }
+
+/// Three cameras that hear a talk: who speaks, from and to in seconds. The third hears all of them alike.
+fn talk_show(turns: &[(usize, f64, f64)], secs: usize) -> Voices {
+    let n = secs * TURNS as usize;
+    let level = |cam: usize, i: usize| {
+        let t = i as f64 / TURNS;
+        let who = turns.iter().find(|s| (s.1..s.2).contains(&t)).map(|s| s.0);
+        let syllable = 4.0 * random((i * 7) as f64) + random((i * 31 + cam) as f64);
+        Some(match who {
+            None => -65.0 + syllable,
+            Some(w) if cam == 2 || w == cam => -20.0 - 9.0 * (cam == 2) as u8 as f32 + syllable,
+            Some(_) => -31.0 + syllable,
+        })
+    };
+    Voices::new((0..3).map(|c| (0..n).map(|i| level(c, i)).collect()).collect(), vec![vec![true; n]; 3])
+}
+
+#[test]
+fn the_camera_follows_whoever_speaks() {
+    let turns = [(0, 1.0, 9.0), (1, 9.5, 20.0), (0, 20.5, 21.3), (1, 21.5, 30.0), (0, 30.5, 40.0)];
+    let v = talk_show(&turns, 40);
+    let parts = v.parts().unwrap();
+    assert_eq!(parts, [Shows::Person, Shows::Person, Shows::Everyone]);
+    let shots = v.choose(&parts, 2.5);
+    println!("{shots:?}");
+    assert_eq!(shots.iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 0], "a short yes in between is no shot");
+    assert!((shots[1].0 - 9.3).abs() < 1.0 && (shots[2].0 - 30.3).abs() < 1.0);
+    for shortest in [1.0, 4.0, 12.0] {
+        let shots = v.choose(&parts, shortest);
+        let ends = shots.iter().skip(1).map(|s| s.0).chain([40.0]);
+        assert!(shots.iter().zip(ends).all(|(s, end)| end - s.0 >= shortest - 1e-6), "{shortest}: {shots:?}");
+    }
+    assert_eq!(v.choose(&[Shows::Nobody, Shows::Person, Shows::Nobody], 2.0), [(0.0, 1)]);
+}
+
+#[test]
+fn microphones_that_hear_the_same_tell_nothing() {
+    let n = 400;
+    let same: Vec<Option<f32>> = (0..n).map(|i| Some(if i / 40 % 2 == 0 { -20.0 } else { -60.0 } + random(i as f64))).collect();
+    assert_eq!(Voices::new(vec![same.clone(), same], vec![vec![true; n]; 2]).parts(), None);
+    assert_eq!(Voices::new(vec![vec![None; n]; 2], vec![vec![true; n]; 2]).parts(), None);
+    assert!(Voices::new(vec![vec![]; 2], vec![vec![]; 2]).choose(&[Shows::Person; 2], 2.0).is_empty());
+}

@@ -304,9 +304,16 @@ impl Project {
         shots
     }
 
-    /// After a multicam clip was put on the timeline: wherever its first camera does not run, the next one that does is seen.
+    /// Cut a new multicam clip to where any camera has a picture, and show the first camera that runs at each moment.
+    /// Returns its pieces.
     pub fn fill_with_cameras(&mut self, id: Id) -> Vec<Id> {
-        let Some((c, m)) = self.clip(id).and_then(|c| Some((c.clone(), self.media_of(c)?.clone()))) else { return vec![] };
+        let Some((mut c, m)) = self.clip(id).and_then(|c| Some((c.clone(), self.media_of(c)?.clone()))) else { return vec![] };
+        let filmed = self.cameras(&m).iter().flat_map(|s| self.filmed(&c, s.track)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        if let Some((from, to)) = filmed {
+            c.shift_head(from, self.fps);
+            c.set_tail(to - from, self.fps);
+            self.clip_mut(id).into_iter().for_each(|x| *x = c.clone());
+        }
         let runs: Vec<(Id, Vec<(i64, i64)>)> = self.cameras(&m).iter().map(|s| (s.track, self.filmed(&c, s.track))).collect();
         let mut cuts: Vec<(i64, Id)> = vec![];
         let mut ends: BTreeSet<i64> = runs.iter().flat_map(|r| &r.1).flat_map(|r| [r.0, r.1]).collect();

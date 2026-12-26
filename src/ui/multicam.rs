@@ -640,7 +640,7 @@ fn auto(ed: &mut Editor, ctx: &egui::Context) {
     }
     let (mut open, mut over, mut back) = (true, false, false);
     let (parts, shortest) = (a.parts.clone(), a.shortest);
-    window(ctx, "Whoever is speaking", "whoever speaks", &mut open, 400.0, None, |ui| {
+    window(ctx, "Whoever is speaking", "voice_cameras", &mut open, 400.0, None, |ui| {
         if a.voices.is_none() {
             ui.horizontal(|ui| {
                 ui.spinner();
@@ -661,9 +661,9 @@ fn auto(ed: &mut Editor, ctx: &egui::Context) {
         for (i, (cam, part)) in cams.iter().zip(&mut a.parts).enumerate() {
             let mut rect = row::line(ui, theme::BAR);
             let ways = [
-                ("One person", "Shown while the voice in front of it is the loudest", *part == Shows::Person),
-                ("Everyone", "Shown when several speak at once", *part == Shows::Everyone),
-                ("Never", "", *part == Shows::Nobody),
+                (t!("One person"), t!("Shown while the voice in front of it is the loudest"), *part == Shows::Person),
+                (t!("Everyone"), t!("Shown when several speak at once"), *part == Shows::Everyone),
+                (t!("Never"), "", *part == Shows::Nobody),
             ];
             let choose = rect.with_min_x(rect.right() - 220.0);
             rect.max.x = choose.left() - 8.0;

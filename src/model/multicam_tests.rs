@@ -93,8 +93,10 @@ fn every_camera_gets_a_track_and_is_in_step() {
 #[test]
 fn a_camera_that_does_not_run_leaves_no_hole() {
     let (mut p, id, m) = wedding();
+    let whole = p.clone();
     p.fill_with_cameras(id);
-    assert_eq!(cuts(&p), [(0, 2100, 1)], "before the first and after the last camera there is nothing better");
+    assert_eq!((cuts(&p), p.clip(id).unwrap().src_in), (vec![(0, 1800, 1)], 5.0), "it begins and ends with a picture");
+    p = whole;
     let id = p.choose_camera(id, cam(&p, &m, 2), Some(600), true).unwrap();
     let end = p.clip(id).unwrap().end();
     assert!((end as f64 / 30.0 - 42.342).abs() < 0.05, "{end}");
@@ -173,6 +175,21 @@ fn cameras_at_other_speeds_and_backwards() {
             assert!(on == 0 || runs || (370..1271).contains(&now), "{speed} {reverse}: black at {f}");
         }
     }
+}
+
+#[test]
+fn a_plan_of_cameras_becomes_cuts() {
+    let (mut p, id, m) = wedding();
+    p.fill_with_cameras(id);
+    let whole = p.clone();
+    let plan = [(0.0, 0), (15.0, 2), (30.0, 0), (42.0, 2), (50.0, 0)];
+    let n = p.show_cameras(&[id].into(), &plan);
+    let end = p.tracks[0].clips[3].end();
+    assert_eq!(cuts(&p), [(0, 300, 1), (300, 750, 3), (750, 1110, 1), (1110, end, 3), (end, 1800, 1)], "it begins at second 5");
+    assert!((end - 1120).abs() <= 1 && n == 5, "the phone stopped at 42.34: {end}");
+    let ids = p.tracks[0].clips.iter().map(|c| c.id).collect();
+    assert_eq!(p.show_cameras(&ids, &[(0.0, 0)]), 1);
+    assert_eq!((cuts(&p), p.tracks[0].clips[0].len), (cuts(&whole), 1800), "and back again");
 }
 
 #[test]
