@@ -164,8 +164,10 @@ fi
     let order = |language: &str| Order { who: Who::Clips(BTreeSet::new()), model: "m".into(), language: language.into(), card: true };
     let sound = |from: i64| (0..(5000 - from) / 100).map(|_| vec![0f32; 1600]);
     // a driver that hangs before the engine has said anything
+    let start = Instant::now();
     let words = run(&f, sound, &order("hang"), &Progress::default()).unwrap();
     assert_eq!(words.iter().map(|w| &w.text[..]).collect::<Vec<_>>(), ["later"]);
+    assert!(start.elapsed().as_secs() < 40, "it waited until the driver came back");
     engine::trust_the_card();
     let prog = Progress::default();
     let words = run(&f, sound, &order("auto"), &prog).unwrap();
