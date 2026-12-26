@@ -317,7 +317,7 @@ fn drafts(ed: &mut Editor, ui: &mut Ui) {
         let name = l.work.path.as_ref().and_then(|p| p.file_stem()).map_or(t!("Project without a name").into(), |s| s.to_string_lossy());
         let p = &l.work.project;
         let about = match l.work.apart {
-            true => t!("After a bug, the project below is from before").to_string(),
+            true => t!(super::AFTER_A_BUG).to_string(),
             false => tf!("{}, {}. Not saved when rustcut closed", clock(p.main_secs()), ago(l.age)),
         };
         words(ui, rect, &name, &about, theme::DIM);

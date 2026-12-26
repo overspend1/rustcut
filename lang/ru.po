@@ -6879,8 +6879,8 @@ msgstr "Не удалось сохранить, попробуйте другу�
 msgid "a moment ago"
 msgstr "только что"
 
-msgid "With what you did after a bug. The project itself is as it was before"
-msgstr "Здесь то, что вы сделали после ошибки. Сам проект остался таким, каким был до неё"
+msgid "After a bug, the project itself is as it was before"
+msgstr "После ошибки, проект остался прежним"
 
 msgid "Continue where you left off?"
 msgstr "Продолжить с того же места?"
@@ -6953,9 +6953,6 @@ msgstr "Убрать из этого списка, файл останется"
 
 msgid "Take off this list"
 msgstr "Убрать из списка"
-
-msgid "After a bug, the project below is from before"
-msgstr "Сделано после ошибки. Проект ниже такой, каким был до неё"
 
 msgid "{}, {}. Not saved when rustcut closed"
 msgstr "{}, {}. Не сохранён при закрытии rustcut"

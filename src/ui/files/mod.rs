@@ -620,7 +620,7 @@ pub fn clock(secs: f64) -> String {
 }
 
 /// of a draft that lies beside a project
-const AFTER_A_BUG: &str = "With what you did after a bug. The project itself is as it was before";
+const AFTER_A_BUG: &str = "After a bug, the project itself is as it was before";
 
 fn drafts(ed: &mut Editor, ctx: &egui::Context) {
     let (mut open, mut delete, mut later) = (None, None, false);
