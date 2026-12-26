@@ -193,6 +193,17 @@ fn lines_move_faders_pan_and_effects() {
 }
 
 #[test]
+fn an_echo_rings_on_over_many_clips() {
+    let mut s = Studio::new("many");
+    let m = s.media(1.0, |i| 0.3 * noise(i));
+    s.clip(0, m, 0, 10, 0).sound_effects = vec![effect(Fx::Reverb(Reverb { decay: 8.0, mix: 0.5, ..Default::default() }))];
+    let alone = s.mix(0, 3 * SR as usize, 1024);
+    (0..60).for_each(|i| _ = s.clip(0, m, 10 + i, 1, 0).muted = true);
+    alike(&s.mix(0, 3 * SR as usize, 1024), &alone, 1e-6);
+    assert!(rms(&alone[2 * SR as usize..])[0] > 1e-3);
+}
+
+#[test]
 fn a_cut_changes_nothing_and_echoes_ring_on() {
     let mut s = Studio::new("cut");
     let voice = effects::speech(3.0, 130.0, 0.1);

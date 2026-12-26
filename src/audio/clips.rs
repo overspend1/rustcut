@@ -261,8 +261,8 @@ impl ClipChains {
         self.chains.iter_mut().for_each(|r| r.used = false);
         self.voices.values_mut().for_each(|v| v.1 = false);
         let first = track.clips.partition_point(|c| p.fps.sample(c.end()) <= at);
-        // ponytail: the echo of a clip is lost once 16 more have ended after it
-        let mut i = first.saturating_sub(if track.clips.iter().any(|c| !c.sound_effects.is_empty()) { 16 } else { 1 });
+        let echoes = |c: &Clip| !c.sound_effects.is_empty() && p.fps.sample(c.end()) + (c.tail() * SR as f64) as i64 > at;
+        let mut i = track.clips[..first].iter().position(echoes).unwrap_or(first).min(first.saturating_sub(1));
         while let Some(c) = track.clips.get(i) {
             let k = i;
             i += 1;
