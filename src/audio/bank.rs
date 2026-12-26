@@ -26,9 +26,8 @@ impl Heard {
         Heard { sound: c.sound, wide: false, repairs: c.repairs_key() }
     }
     /// as the mixer needs it for this project
-    /// ponytail: a repaired surround sound is heard in stereo, let `patch` go through all channels if anybody needs more
     pub fn mixed(p: &Project, m: &Media, c: &Clip) -> Heard {
-        let many = m.sounds.get(c.sound as usize).is_some_and(|s| s.channels > 2) && c.repairs.is_empty();
+        let many = m.sounds.get(c.sound as usize).is_some_and(|s| s.channels > 2);
         Heard { wide: many && c.side == Channel::Both && (p.speakers.wide() || !c.route.is_empty()), ..Heard::by(c) }
     }
 }

@@ -8,8 +8,10 @@ const AROUND: usize = 8;
 /// the longest hole that is filled from before and after, longer ones take what lies above and below
 const LONG: f64 = 6.0;
 
-/// Change the samples in place. Everything outside the area and half a window around it stays bit for bit.
-pub(super) fn repair(s: &mut [Frame], r: &Repair) {
+/// Change two of the `wide` channels in place, or one when it is given twice. Everything outside the area and half a window
+/// around it stays bit for bit.
+pub(super) fn repair(all: &mut [f32], wide: usize, pair: [usize; 2], r: &Repair) {
+    let count = all.len() / wide;
     let (from, to) = r.area.time();
     let sr = SR as f64;
     // short sounds need a short window, or the change spreads
@@ -17,7 +19,7 @@ pub(super) fn repair(s: &mut [Frame], r: &Repair) {
     let hop = n / 4;
     let reach = (n as f64 * 3.0 / 8.0) / sr;
     let first = ((from - reach) * sr / hop as f64).ceil() as i64;
-    let last = ((to + reach) * sr / hop as f64).floor().min((s.len() / hop + 4) as f64) as i64;
+    let last = ((to + reach) * sr / hop as f64).floor().min((count / hop + 4) as f64) as i64;
     let first = first.max(-3);
     if last < first {
         return;
@@ -37,12 +39,14 @@ pub(super) fn repair(s: &mut [Frame], r: &Repair) {
         // a tone reaches into the bins next to its own
         (0..=half).map(|k| own[k.saturating_sub(1)..=(k + 1).min(half)].iter().fold(0f32, |a, b| a.max(*b))).collect()
     };
-    let read = |s: &[Frame], frame: i64| -> Vec<C> {
+    let read = |all: &[f32], frame: i64| -> Vec<C> {
         let at = frame * hop as i64 - half as i64;
         let mut a: Vec<C> = window
             .iter()
             .enumerate()
-            .map(|(i, w)| usize::try_from(at + i as i64).ok().and_then(|i| s.get(i)).map_or([0.0; 2], |v| v.map(|v| v * w)))
+            .map(|(i, w)| {
+                usize::try_from(at + i as i64).ok().filter(|i| *i < count).map_or([0.0; 2], |i| pair.map(|c| all[i * wide + c] * w))
+            })
             .collect();
         fft.run(&mut a);
         a
@@ -50,7 +54,7 @@ pub(super) fn repair(s: &mut [Frame], r: &Repair) {
 
     // both channels go through one transform, as its real and imaginary part
     let holes = if filled {
-        fill(&(first - more..=last + more).map(|f| read(s, f)).collect::<Vec<_>>(), more as usize, &mask, first)
+        fill(&(first - more..=last + more).map(|f| read(all, f)).collect::<Vec<_>>(), more as usize, &mask, first)
     } else {
         vec![]
     };
@@ -59,7 +63,7 @@ pub(super) fn repair(s: &mut [Frame], r: &Repair) {
     let mut diff = vec![[0f32; 2]; n];
     let mut frame = first;
     while frame <= last {
-        let old = read(s, frame);
+        let old = read(all, frame);
         let m = mask(frame);
         let new = match holes.get((frame - first) as usize) {
             Some(h) => h.clone(),
@@ -75,8 +79,11 @@ pub(super) fn repair(s: &mut [Frame], r: &Repair) {
         let done = if frame == last { n } else { hop };
         let at = frame * hop as i64 - half as i64;
         for (i, d) in diff[..done].iter().enumerate() {
-            if let Some(v) = usize::try_from(at + i as i64).ok().and_then(|i| s.get_mut(i)) {
-                *v = [0, 1].map(|c| v[c] + d[c]);
+            if let Some(i) = usize::try_from(at + i as i64).ok().filter(|i| *i < count) {
+                all[i * wide + pair[0]] += d[0];
+                if pair[1] != pair[0] {
+                    all[i * wide + pair[1]] += d[1];
+                }
             }
         }
         diff.copy_within(done.min(n - 1).., 0);

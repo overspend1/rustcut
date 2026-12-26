@@ -447,6 +447,21 @@ fn a_hum_is_gone_from_the_first_moment() {
 }
 
 #[test]
+fn a_repaired_surround_sound_stays_around() {
+    let mut s = Studio::new("repair-wide");
+    let tones = |i: usize| (0..6).map(move |c| 0.1 * (TAU * 300.0 * (c + 1) as f32 * (i % 48000) as f32 / SR as f32).sin());
+    let path = write_all(&(0..4 * SR as usize).flat_map(tones).collect::<Vec<_>>(), 6, &s.dir, "six").unwrap();
+    let id = s.p.id();
+    s.p.media.push(Media { id, ..crate::media::probe(&path).unwrap() });
+    s.p.speakers = Speakers::Five;
+    // the one of the middle is painted out, the others are left alone
+    s.clip(0, id, 0, 120, 0).repairs = vec![Repair { area: Area::Box([0.0, 800.0], [4.0, 1000.0]), cure: Cure::Remove }];
+    let heard: Vec<f32> = s.wide(6).iter().enumerate().map(|(i, v)| part(v, (i + 1) as f32 * 300.0)).collect();
+    println!("{heard:.4?}");
+    assert!(heard.iter().enumerate().all(|(i, v)| if i == 2 { *v < 0.002 } else { (v - 0.1).abs() < 0.002 }), "{heard:?}");
+}
+
+#[test]
 fn a_repair_stays_in_its_half() {
     let mut s = Studio::new("halfrepair");
     let tone = s.media(6.0, |i| 0.3 * (TAU * 1030.0 * (i % 48000.0) / SR as f32).sin());

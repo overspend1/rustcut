@@ -274,14 +274,20 @@ fn repaired(
 /// a copy with everything that was painted on the spectrogram done to it
 fn patch(from: &Pcm, to: &Path, repairs: &[Repair]) -> std::io::Result<()> {
     std::fs::write(to, bytemuck::cast_slice(from.all()))?;
-    if from.samples().is_empty() {
+    if from.all().is_empty() {
         return Ok(());
     }
     let f = std::fs::File::options().read(true).write(true).open(to)?;
     // SAFETY: nobody else knows this file before it gets its name
     let mut map = unsafe { MmapMut::map_mut(&f)? };
-    let whole = map.len() / 8 * 8;
-    repairs.iter().for_each(|r| repair(bytemuck::cast_slice_mut(&mut map[..whole]), r));
+    let all: &mut [f32] = bytemuck::cast_slice_mut(&mut map);
+    for r in repairs {
+        if from.channels == 2 {
+            repair(all, 2, [0, 1], r);
+        } else {
+            (0..from.channels).for_each(|c| repair(all, from.channels, [c; 2], r));
+        }
+    }
     map.flush()
 }
 
