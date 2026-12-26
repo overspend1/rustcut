@@ -1,5 +1,6 @@
 //! The tutorial: a new person cuts an example on the real buttons. A step looks at the project to know what is left to do,
 //! and the bubble goes where the thing said it is with `spot`.
+use crate::lock::Mutex;
 use crate::model::*;
 use crate::ui::files::Then;
 use crate::ui::settings::config_dir;
@@ -10,7 +11,7 @@ use eframe::egui::{self, Align, Context, Id as Name, Key, Layout, Mesh, Modifier
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[cfg(test)]
 mod film_tests;
@@ -286,7 +287,7 @@ impl Tour {
 /// The example is written once and stays, a few hundred kB: somebody may keep the project that uses it.
 fn file(name: &str, ending: &str, bytes: &[u8]) -> Result<Media, String> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _lock = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = ONE_AT_A_TIME.lock().unwrap();
     let folder = config_dir().join("example");
     let path = folder.join(format!("{name}.{ending}"));
     if std::fs::metadata(&path).map_or(0, |m| m.len()) != bytes.len() as u64 {
