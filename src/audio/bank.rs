@@ -88,7 +88,10 @@ impl Seat {
 
 /// Decoded sounds by file and what was done to them, made in the background. A compound clip's sound is the mix of its timeline.
 #[derive(Clone, Default)]
-pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar)>);
+pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar, Mutex<Vec<Alone>>)>);
+
+/// a track as it was, and `Project::alone` for it: that is asked for in every picture
+type Alone = (Track, Fps, Vec<PathBuf>, Option<Arc<(Project, Media)>>);
 
 /// places in `Slot::wanted`
 const HEARD: usize = 0;
@@ -258,6 +261,42 @@ impl Bank {
             }
         }
         Err("cancelled".into())
+    }
+
+    /// What a track sounds like with its effects, before its fader. None when it has none, or they can not be heard.
+    pub(super) fn alone(&self, p: &Project, t: &Track, wait: bool) -> Result<Option<Arc<Pcm>>, Wait> {
+        if t.effects.is_empty() && t.clips.iter().all(|c| c.sound_effects.is_empty()) {
+            return Ok(None);
+        }
+        let files: Vec<PathBuf> = t.clips.iter().filter_map(|c| Some(p.media_of(c)?.path.clone())).collect();
+        let made = {
+            let mut known = self.0.2.lock().unwrap();
+            let same = |a: &Alone| a.1 == p.fps && a.2 == files && a.0 == *t;
+            match known.iter().position(same) {
+                Some(i) => known[i].3.clone(),
+                None => {
+                    known.retain(|a| a.0.id != t.id || t.id == 0);
+                    let drop = known.len().saturating_sub(15);
+                    known.drain(..drop);
+                    known.push((t.clone(), p.fps, files, p.alone(t).map(Arc::new)));
+                    known.last().unwrap().3.clone()
+                }
+            }
+        };
+        let Some(made) = made else { return Ok(None) };
+        let ((q, m), how) = (&*made, Heard::plain());
+        if wait {
+            return Ok(self.wait(q, m, how, &[], &AtomicBool::new(false)).ok());
+        }
+        // while a knob is turned one mix is made after the other, not all at once
+        let busy =
+            self.0.0.lock().unwrap().iter().any(|(k, s)| s.line && s.got.is_none() && k.0 != m.path && k.0.parent() == m.path.parent());
+        let now = if busy { self.peek(m, how) } else { self.want(q, m, how, &[], SEEN) };
+        match now.or_else(|| self.before(m, how)) {
+            Some(pcm) => Ok(Some(pcm)),
+            None if self.error(m, how).is_some() => Ok(None),
+            None => Err(Wait),
+        }
     }
 
     pub fn error(&self, m: &Media, how: Heard) -> Option<String> {

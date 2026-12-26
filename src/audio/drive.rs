@@ -1,5 +1,5 @@
 //! What a sound does at a moment, for pictures and values that move with it, from the files and project, not playback.
-//! ponytail: clip and track volumes count, track effects and ducking do not. Measure the mixed track if someone misses them
+//! Volumes and effects of clips and tracks count, those of groups and ducking do not.
 use super::listen::{loudness_of, means, share};
 use crate::audio::*;
 use crate::model::*;
@@ -77,6 +77,7 @@ impl Bank {
         power: impl Fn([f32; BANDS]) -> [f32; N],
     ) -> Result<[f32; N], Wait> {
         let mut out = [0f32; N];
+        let alone = self.alones(p, what, wait)?;
         let back = (smooth.clamp(0.0, 5.0) * 3.0 * 100.0) as i64;
         for i in 0..=back {
             let keep = if i == 0 { 1.0 } else { (-i as f32 / 100.0 / smooth).exp() };
@@ -85,7 +86,7 @@ impl Bank {
                 break;
             }
             let mut sum = [0f32; BANDS];
-            for (pcm, at, gain, high) in self.heard(p, what, t, wait)? {
+            for (pcm, at, gain, high) in self.heard(p, what, t, wait, &alone)? {
                 let bands = pcm.bands(wait).ok_or(Wait)?;
                 // a faster tape moves every tone up some bands
                 let up = (high.ln() / (Tones::HIGHEST / Tones::LOWEST).ln() * BANDS as f32).round() as i32;
@@ -107,7 +108,7 @@ impl Bank {
     pub fn wave(&self, p: &Project, what: Hear, t: f64, secs: f32, n: usize, wait: bool) -> Result<Vec<f32>, Wait> {
         let mut out = vec![0f32; n];
         let step = secs * SR as f32 / n as f32;
-        for (pcm, at, gain, high) in self.heard(p, what, t, wait)? {
+        for (pcm, at, gain, high) in self.heard(p, what, t, wait, &self.alones(p, what, wait)?)? {
             let (s, step) = (pcm.samples(), step * high);
             for (i, o) in out.iter_mut().enumerate() {
                 let from = at + ((i as f32 - n as f32 / 2.0) * step) as i64;
@@ -118,11 +119,21 @@ impl Bank {
         Ok(out)
     }
 
-    fn heard(&self, p: &Project, what: Hear, t: f64, wait: bool) -> Result<Vec<Source>, Wait> {
+    /// For each track that is meant what its effects make of it, None where there are none. Once for many moments.
+    fn alones(&self, p: &Project, what: Hear, wait: bool) -> Result<Vec<Option<Arc<Pcm>>>, Wait> {
+        let one = |t| if matches!(what, Hear::Clip(_)) || loudness_of(p, what, t).is_none() { Ok(None) } else { self.alone(p, t, wait) };
+        p.tracks.iter().map(one).collect()
+    }
+
+    fn heard(&self, p: &Project, what: Hear, t: f64, wait: bool, alone: &[Option<Arc<Pcm>>]) -> Result<Vec<Source>, Wait> {
         let frame = t.floor() as i64;
         let mut out = vec![];
-        for track in &p.tracks {
+        for (track, alone) in p.tracks.iter().zip(alone) {
             let Some(volume) = loudness_of(p, what, track) else { continue };
+            if let Some(pcm) = alone {
+                out.push((pcm.clone(), (t / p.fps.f64() * SR as f64) as i64, volume, 1.0));
+                continue;
+            }
             let Some(s) = track.showing(frame) else { continue };
             // under a transition the clip before still sounds
             let before = s.leaving.map(|i| (&track.clips[i], 1.0 - s.turn.map_or(1.0, |t| t.0)));

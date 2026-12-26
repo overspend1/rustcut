@@ -119,7 +119,7 @@ impl Bank {
     }
 
     /// Everything heard in `count` steps from `from`: `add` gets each step, the bands of one sound and its power gain.
-    /// ponytail: a crossfade counts as a cut, and track effects do not count
+    /// A crossfade counts as a cut.
     fn course(
         &self,
         p: &Project,
@@ -133,6 +133,17 @@ impl Bank {
         let (first, last) = (frame(from), frame(from + count as i64));
         for track in &p.tracks {
             let Some(volume) = loudness_of(p, what, track) else { continue };
+            if !matches!(what, Hear::Clip(_))
+                && let Some(pcm) = self.alone(p, track, wait)?
+            {
+                let bands = pcm.bands(wait).ok_or(Wait)?;
+                for i in 0..count {
+                    if let Some(row) = usize::try_from(from + i as i64).ok().and_then(|k| bands.get(k)) {
+                        add(i, row, volume * volume);
+                    }
+                }
+                continue;
+            }
             for c in track.clips.iter().filter(|c| (c.start as f64) < last && c.end() as f64 > first) {
                 if !means(what, c) || c.freeze {
                     continue;
