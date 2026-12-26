@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// What a decoder has to know about a file, and a project does not. ffmpeg can move the clock of a file to 0 by
 /// itself, but gets it wrong after a seek in transport streams, so it is told to leave it alone.
@@ -121,7 +121,8 @@ fn key_gap(path: &Path) -> f64 {
     keys.windows(2).map(|w| w[1] - w[0]).chain(keys.last().map(|k| end - k)).reduce(f64::max).unwrap_or(LOOK)
 }
 
-/// time, length and whether it is a key frame, for every packet of the picture, or of the sound when there is none
+/// time, length and whether it is a key frame, for every packet of the picture, or of the sound when there is none. Nothing
+/// when that takes longer than ten minutes: a part of them would look like a short file.
 pub(super) fn packets(path: &Path, more: &[&str]) -> Vec<(f64, f64, bool)> {
     for stream in ["V:0", "a:0"] {
         let mut c = tool("ffprobe");
@@ -129,7 +130,11 @@ pub(super) fn packets(path: &Path, more: &[&str]) -> Vec<(f64, f64, bool)> {
             .args(more);
         open(&mut c, path);
         // without an index all of the file is read
-        let out = within(c, Duration::from_secs(600));
+        let (most, start) = (Duration::from_secs(600), Instant::now());
+        let out = within(c, most);
+        if start.elapsed() >= most {
+            return vec![];
+        }
         let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         let line = |l: &str| {
             let mut f = l.split(',');
@@ -145,7 +150,7 @@ pub(super) fn packets(path: &Path, more: &[&str]) -> Vec<(f64, f64, bool)> {
     vec![]
 }
 
-/// `output()` for a program that may hang: it is stopped after `most`, what it said until then counts
+/// `output()` for a program that may hang or talk without end: it is stopped after `most` or a GB, what it said until then counts
 pub fn within(mut c: Command, most: Duration) -> std::io::Result<Output> {
     let mut child = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
@@ -162,7 +167,8 @@ pub fn within(mut c: Command, most: Duration) -> std::io::Result<Output> {
         s
     });
     let mut stdout = vec![];
-    let _ = out.read_to_end(&mut stdout);
+    let _ = out.by_ref().take(1 << 30).read_to_end(&mut stdout);
+    drop(out);
     let stderr = words.join().unwrap_or_default();
     drop(done);
     Ok(Output { status: guard.join().unwrap()?, stdout, stderr })
@@ -187,7 +193,7 @@ pub(super) fn ask(path: &Path, what: &[&str]) -> Result<(Value, String), String>
 }
 
 pub(super) fn number(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str()?.parse().ok())
+    v.as_f64().or_else(|| v.as_str()?.parse().ok()).filter(|x| x.is_finite())
 }
 
 pub(super) fn ratio(v: &Value) -> Option<f64> {

@@ -83,7 +83,7 @@ pub fn cache_grew() {
 }
 
 pub(super) fn clean(dir: &Path, max: u64) {
-    // Sounds with 16 bit, from before 0.3.0-beta.7. An older rustcut beside this one still makes and uses them
+    // Sounds with 16 bit, from before 0.3.0-beta.8. An older rustcut beside this one still makes and uses them
     let old = |f: &(SystemTime, u64, PathBuf)| f.2.extension().is_some_and(|x| x == "pcm") && f.0.elapsed().unwrap_or_default() > OLD;
     let mut files = cached(dir);
     files.retain(|f| !(old(f) && drop_unused(&f.2)));

@@ -10,9 +10,16 @@ pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     // the file and not the link that leads to it
     let path = &path.canonicalize().unwrap_or(path.into());
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(".rustcut-{}-{}.tmp", std::process::id(), N.fetch_add(1, Relaxed)));
+    let mut tries = 0..100;
+    let (tmp, mut f) = loop {
+        // never through a file or link that is there: one is left after a crash, or somebody put it there
+        let tmp = dir.join(format!(".rustcut-{}-{}.tmp", std::process::id(), N.fetch_add(1, Relaxed)));
+        match std::fs::File::create_new(&tmp) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries.next().is_some() => {}
+            f => break (tmp, f?),
+        }
+    };
     let write = || {
-        let mut f = std::fs::File::create(&tmp)?;
         #[cfg(unix)]
         if let Ok(old) = path.metadata() {
             f.set_permissions(old.permissions())?;
@@ -175,7 +182,10 @@ impl Project {
         p.hold();
         p.tidy_traces();
         p.media.iter_mut().filter_map(|m| m.credit.as_mut()).for_each(|c| c.tidy());
-        p.next_id = p.next_id.max(p.media.iter().map(|m| m.id).max().map_or(0, |top| top.saturating_add(1)));
+        // half of the numbers stay free, or a project from a stranger opens once and is damaged after the first save
+        let given = if p.next_id < FAR as Id / 2 { p.next_id } else { 1 };
+        p.next_id = p.media.iter().map(|m| m.id.saturating_add(1)).fold(given, Id::max);
+        bad |= p.next_id > FAR as Id / 2;
         let mut ids: BTreeSet<Id> = p.media.iter().filter(|m| m.is_line()).map(|m| m.id).collect();
         // which of two timelines is the open one nobody can tell
         bad |= ids.len() < p.media.iter().filter(|m| m.is_line()).count();
@@ -284,7 +294,7 @@ impl Project {
             }
         }
         // they are counted up from 1, and the renderer uses the upper bits
-        if bad || top.max(p.next_id) >= FAR as Id {
+        if bad || top >= FAR as Id / 2 || p.next_id >= FAR as Id {
             return Err(t!("is damaged").into());
         }
         p.keep_a_main();
@@ -300,12 +310,15 @@ impl Project {
     pub fn relink(&mut self, dir: &Path) -> usize {
         let mut found = 0;
         let gone = away::gone(self.media.iter().filter(|m| !m.is_line()).map(|m| m.path.clone()).collect(), away::PATIENCE);
-        for m in self.media.iter_mut().filter(|m| !m.is_line() && gone.contains(&m.path)) {
-            // split by hand, a Windows path has to resolve on any system
-            let full = m.path.to_string_lossy().into_owned();
+        // split by hand, a Windows path has to resolve on any system
+        let tails = |path: &Path| -> Vec<PathBuf> {
+            let full = path.to_string_lossy();
             let parts: Vec<&str> = full.split(['/', '\\']).filter(|s| !s.is_empty() && *s != ".." && !s.contains(':')).collect();
-            let tails = (parts.len().saturating_sub(4)..parts.len()).map(|i| dir.join(parts[i..].iter().collect::<PathBuf>()));
-            if let Some(near) = tails.into_iter().find(|p| p.is_file()) {
+            (parts.len().saturating_sub(4)..parts.len()).map(|i| dir.join(parts[i..].iter().collect::<PathBuf>())).collect()
+        };
+        let there = away::each(gone.iter().flat_map(|p| tails(p)).collect(), away::PATIENCE, |p| p.is_file());
+        for m in self.media.iter_mut().filter(|m| !m.is_line() && gone.contains(&m.path)) {
+            if let Some(near) = tails(&m.path).into_iter().find(|p| there.get(p) == Some(&true)) {
                 m.path = near;
                 found += 1;
             }

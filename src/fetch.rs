@@ -125,7 +125,9 @@ impl Item {
         if seen.contains(&at) {
             return true;
         }
-        let right = std::fs::File::open(&at).and_then(sha256).is_ok_and(|s| s == self.sha256);
+        // a disk that can not be read for a moment is no reason to throw it away
+        let Ok(sum) = std::fs::File::open(&at).and_then(sha256) else { return false };
+        let right = sum == self.sha256;
         if right {
             seen.push(at);
         } else {

@@ -55,7 +55,8 @@ pub enum Msg {
     Thumbs(PathBuf, Option<Thumbs>),
     /// a piece of footage for the effects in the library, and where it is from
     Reel(Option<(PathBuf, i64)>, Vec<crate::media::Frame>),
-    Picked(Ask, Vec<PathBuf>),
+    /// the project that asked, see `opened`
+    Picked(usize, Ask, Vec<PathBuf>),
     /// clips and the gain that makes them equally loud
     Gains(Result<Vec<(Id, f32)>, String>),
     /// what a job in the background found, it knows itself what to do with it
@@ -1184,8 +1185,11 @@ impl Editor {
                 }
             }
             Msg::Replaced(_, Err(e)) | Msg::Found(_, Err(e)) => self.complain(e),
-            Msg::Picked(ask, paths) => {
+            Msg::Picked(opened, ask, paths) => {
                 let Some(path) = paths.first().cloned() else { return };
+                if opened != self.opened && ask != Ask::Open {
+                    return self.complain("Another project is open now, so nothing was done with the file you chose");
+                }
                 self.chosen(&paths);
                 match ask {
                     Ask::Import | Ask::Captions => self.import(paths, None),
@@ -1209,13 +1213,14 @@ impl Editor {
         if Arc::strong_count(&self.asking) > 1 {
             return;
         }
-        let open = self.asking.clone();
+        let (open, opened) = (self.asking.clone(), self.opened);
         self.spawn(move || {
             let _open = open;
             let d = rfd::FileDialog::new();
             let project = |d: rfd::FileDialog| d.add_filter("rustcut project", &["rustcut"]).set_directory(folder);
             let one = |p: Option<PathBuf>| p.into_iter().collect();
             Msg::Picked(
+                opened,
                 ask,
                 match ask {
                     Ask::Import | Ask::Fill(_) => d.pick_files().unwrap_or_default(),
@@ -1326,12 +1331,16 @@ fn what_comes_late_stays_out_of_the_next_project() {
     ed.replace_with(Swap::File(2), "no such file".into());
     late.push(ed.rx.recv().unwrap());
 
+    for ask in [Ask::SaveAs, Ask::Relink(2), Ask::Replace(Swap::File(2)), Ask::Fill(None)] {
+        late.push(Msg::Picked(ed.opened, ask, vec!["asked for the first project.wav".into()]));
+    }
+
     let next = Project { media: vec![file(2)], next_id: 3, ..Default::default() };
     ed.replace_project(next.clone(), None);
     ed.toasts.clear();
     ed.import(vec!["2.wav".into()], Some(Drop { row: None, frame: 0 }));
     late.into_iter().for_each(|m| ed.receive(m));
-    assert_eq!((&*ed.p, ed.importing, ed.toasts.len()), (&next, 1, 0));
+    assert_eq!((&*ed.p, ed.importing, ed.toasts.len()), (&next, 1, 4), "the four that somebody chose a file for are told");
     // its own still arrive
     for _ in 0..2 {
         let m = ed.rx.recv().unwrap();

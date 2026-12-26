@@ -259,7 +259,7 @@ fn editor(ed: &mut Editor, ui: &mut Ui, sel: &Sel, c: &Clip, now: &Ramp, bend: &
         }
         b[i].1 = v;
         if i > 0 && i < last {
-            b[i].0 = share(at.x).clamp(b[i - 1].0 + 0.005, b[i + 1].0 - 0.005);
+            b[i].0 = beside(&b, i, share(at.x));
         }
         chosen = i;
         note = Some((mouse, times(v)));

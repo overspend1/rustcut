@@ -26,7 +26,7 @@ fn lies(path: &str, strict: bool) -> Where {
     let after =
         |s: &str, word: &str| s.get(..word.len()).is_some_and(|w| w.eq_ignore_ascii_case(word)).then(|| s[word.len()..].to_string());
     let host = |s: &str| match s.trim_start_matches(slash).split(slash).next().unwrap_or("").to_lowercase() {
-        h if h.is_empty() || h.contains(HELD) => Where::Odd,
+        h if h.trim_matches(['.', '?', ' ']).is_empty() || h.contains(HELD) => Where::Odd,
         h => Where::There(h),
     };
     let path = path.trim_start();
@@ -35,8 +35,13 @@ fn lies(path: &str, strict: bool) -> Where {
         _ => rest,
     });
     let plain = path.replace('/', "\\");
+    let dots = |part: &str| !part.is_empty() && part.trim_end_matches(['.', ' ']).is_empty();
     if plain.starts_with(r"\??\") || plain.starts_with(r"\\?\") || plain.starts_with(r"\\.\") {
         let rest = &plain[4..];
+        // Windows takes ".." out first, and then it is another place than the one that is read here
+        if rest.split('\\').any(dots) {
+            return Where::Odd;
+        }
         return match after(rest, "UNC\\") {
             Some(share) => host(&share),
             None if rest.get(1..3) == Some(":\\") && rest.starts_with(|c: char| c.is_ascii_alphabetic()) => Where::Here,
@@ -45,6 +50,9 @@ fn lies(path: &str, strict: bool) -> Where {
         };
     }
     let far = plain.starts_with(r"\\") && (strict || !path.starts_with("//"));
+    if far && plain.split('\\').filter(|part| !part.is_empty()).nth(1).is_some_and(dots) {
+        return Where::Odd;
+    }
     if far { host(&plain) } else { Where::Here }
 }
 
@@ -152,11 +160,29 @@ mod tests {
             "",
             "file:///C:/a.mp4",
             r"\\?\Volume{1}\a.mp4",
+            r"\\.\C:\films\a.mp4",
+            r"C:\..\\nas\films\a.mp4",
         ] {
             assert_eq!(lies(here, true), Where::Here, "{here}");
         }
         for odd in [r"\\.\pipe\a", r"\\?\GLOBALROOT\Device\Mup\nas\a.mp4", r"\\.\PhysicalDrive0", r"\\", r"\??\GLOBALROOT\x"] {
             assert_eq!(lies(odd, true), Where::Odd, "{odd}");
+        }
+        for up in [
+            r"\\.\C:\..\UNC\nas\films\a.mp4",
+            "//?/C:/../UNC/nas/films/a.mp4",
+            r"\\?/C:\films\..\..\UNC\nas\films\a.mp4",
+            "//?/Volume{1}/../UNC/nas/films/a.mp4",
+            r"\\.\UNC\known\..\nas\films\a.mp4",
+            "file:////?/UNC/known/../nas/films/a.mp4",
+            "//?/Volume{1/../UNC/nas/films/a.mp4",
+            r"\\.\C:\...\UNC\nas\films\a.mp4",
+            r"\\.\C:\.. .\UNC\nas\films\a.mp4",
+            "//?/GLOBALROOT/Device/Mup/nas/films/a.mp4",
+            r"\\\.\C:\a.mp4",
+            r"\\known\..\nas\films\a.mp4",
+        ] {
+            assert_eq!(lies(up, true), Where::Odd, "{up}");
         }
         assert_eq!((lies("//mnt/a.mp4", false), lies(r"\\nas\a.mp4", false)), (Where::Here, there("nas")));
     }

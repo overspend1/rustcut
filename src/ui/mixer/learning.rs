@@ -53,6 +53,11 @@ pub fn follow(ed: &mut Editor) {
         ed.mixer.learning = None;
         match r {
             Ok(new) => {
+                // it was moved to another place in the list meanwhile, or changed: then it listens again
+                let effect = |p: &Project| whose.effects(p).and_then(|l| l.get(fx).cloned());
+                if effect(&heard) != effect(&ed.p) {
+                    return;
+                }
                 let take = |p: &mut Project| {
                     if let Some(e) = whose.effects_mut(p).and_then(|l| l.get_mut(fx)) {
                         e.fx.learn_from(&new);

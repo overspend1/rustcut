@@ -39,7 +39,8 @@ def main():
         for v in a.get("vulns", []):
             d = ask("vulns/" + v["id"])
             # "unmaintained" and the like are no holes
-            only_said = any(x.get("database_specific", {}).get("informational") for x in d.get("affected", []))
+            about = d.get("affected") or [{}]
+            only_said = not [x for x in about if not x.get("database_specific", {}).get("informational")]
             why = FINE.get(v["id"]) or (only_said and "a notice, no hole")
             bad += not why
             print(f"{'     ' if why else 'HOLE '}{name}: {v['id']} {d.get('summary') or d.get('details', '')[:150]!r}{f' ({why})' if why else ''}")

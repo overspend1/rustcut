@@ -43,8 +43,13 @@ pub(super) fn write(
             // float is not held to 1.0, and three hours are more than a WAV takes
             _ => c.args(["-c:a", "pcm_f32le", "-rf64", "auto"]),
         };
-        let child = c.arg(input(&path)).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn();
-        files.push((child.map_err(|e| no_start("ffmpeg", e))?, path, 0f32));
+        match c.arg(input(&path)).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+            Ok(child) => files.push((child, path, 0f32)),
+            Err(e) => {
+                files.iter_mut().for_each(|(child, ..)| _ = child.kill().and_then(|_| child.wait()));
+                return Err(no_start("ffmpeg", e));
+            }
+        }
     }
     *prog.stage.lock().unwrap() = "";
     let channels = speakers.channels();

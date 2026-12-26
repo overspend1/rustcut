@@ -96,7 +96,7 @@ fn keep(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
     std::fs::create_dir_all(dir).map_err(bad)?;
     let to = free(dir, &name);
-    let part = to.with_extension("part");
+    let part = crate::template::part_of(&to);
     let r = std::fs::copy(from, &part).and_then(|_| std::fs::rename(&part, &to)).map_err(bad);
     if r.is_err() {
         let _ = std::fs::remove_file(part);
