@@ -91,6 +91,7 @@ src/
   cli.rs     rustcut render ...
   checkup.rs tries every decoder and encoder, for Settings > Check this computer and `rustcut check`
   update.rs  finds, checks and installs new releases, made by tools/release.sh
+  lock.rs    `Mutex` and `Condvar` for everybody: they go on after a panic. `caught` for work that somebody waits for
   fetch.rs   the large files some tools need: a table with address, size and sum, fetched after a click (ui/fetching), kept until somebody deletes them
   freesound.rs  sounds of freesound.org: asking with the key of the user, reading the answer, one file for each sound. The window is ui/library/freesound.rs, whose sound it is stays in `Media::credit`
 ```
@@ -124,6 +125,8 @@ Lower folders never use higher ones: `model` knows nothing else, `ui` may use ev
 - **Only the window speaks another language.** Projects, settings, the command line, keys of effects and what goes to ffmpeg are English everywhere, a test compares them byte by byte. So names are translated where they are drawn, not where they are defined.
 - **Project files are input from strangers.** `Project::load` checks ranges. Files reach ffmpeg only through `media::open()`, which takes kinds of files that stand for themselves. A path on another computer waits for a yes to that computer (`model/away.rs`), until then no system can open it.
 - **Saving is automatic.** `ui/files/saver.rs` is the only thread that writes projects: into their file once they have one, into `autosave/` before that. A lock file per draft and per open project tells windows apart, the system frees it after a crash. `tools/crash.sh` proves it with kill -9.
+- **After a panic the project file is left alone.** `Editor::after_a_bug` takes back what that picture did to the project, and until somebody saves on purpose every change goes into a draft beside it (`Work::apart`). The next start offers both.
+- **A few sounds are decoded at a time** (`hire` in audio/bank.rs), what is heard or waited for goes first. Who waits for other sounds while one is being made does that in `Seat::aside`, or all seats wait for each other.
 - **Whoever writes a project into a file writes `p.packed()`.** Effects only know the number of their LUT, `packed` puts the tables beside them.
 - **What can be made can be saved.** `Editor::commit` sends every step through `Project::as_saved`, the same `check` that opens a file. A list that gets too long is refused there with the sentence in `limits.rs`, so opening never drops what the window took.
 - **A project is left in one place:** `Editor::leave_project` names every field of the editor, also those that stay.
