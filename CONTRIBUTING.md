@@ -10,6 +10,8 @@ Thank you for wanting to. You do not have to write code for it.
 
 ## With code
 
+What nobody is working on stands in [Up for grabs](https://github.com/rustcut/rustcut/issues/4).
+
 1. Read [docs/START.md](docs/START.md). It explains the whole program and says what to read next.
 2. For anything larger than a repair, open an issue first or ask on Discord. Somebody may be at it already, and [docs/DECISIONS.md](docs/DECISIONS.md) says why some things are the way they are.
 3. `cargo build --release` with a current stable Rust is enough, on Linux with the ALSA headers (`libasound2-dev`). The tests need ffmpeg: `cargo test`.
