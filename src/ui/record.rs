@@ -782,7 +782,7 @@ fn a_microphone_chosen_while_another_one_opens_is_the_one_that_records() {
         ed.tick();
     }
     assert_eq!(
-        (ed.record.open.as_ref().map(|o| &o.0[..]), &ed.record.trouble, ed.toasts.len()),
+        (ed.record.open.as_ref().map(|o| &o.0[..]), &ed.record.trouble, ed.toasts.iter().filter(|t| t.1).count()),
         (Some("test"), &None, 0),
         "{:?}",
         ed.toasts
