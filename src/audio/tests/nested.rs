@@ -341,20 +341,16 @@ fn the_fader_of_one_track_is_not_for_the_others() {
     assert!(said.len() == 1 && said[0].contains("goes through the volume"), "{said:?}");
 }
 
-/// Each of them waits for a sound that needs a place too, and there are fewer places than clips.
+/// Each of them waits for the one in it, and there are fewer seats than that.
 #[test]
-fn many_compound_clips_do_not_wait_for_each_other() {
-    let mut s = Studio::new("manylines");
-    for t in 0..20 {
-        s.tone(t, 200.0 + 50.0 * t as f32, 0.02);
+fn nine_compound_clips_in_each_other_do_not_wait_for_ever() {
+    let mut s = Studio::new("ninedeep");
+    s.tone(0, 440.0, 0.2);
+    for _ in 0..9 {
+        let t = s.p.tracks.iter().position(|t| !t.clips.is_empty()).unwrap();
+        s.compound(&[t]);
     }
-    let alone: Vec<Id> = s.p.tracks.iter().map(|t| t.clips[0].id).collect();
-    alone.iter().for_each(|id| _ = s.p.make_compound(&[*id].into()).unwrap());
     let (p, bank, (done, wait)) = (s.p.clone(), s.bank.clone(), std::sync::mpsc::channel());
-    // all at once, as the timeline asks when a project is opened
-    for c in p.tracks.iter().flat_map(|t| &t.clips) {
-        bank.sound(&p, p.media_of(c).unwrap(), c, false);
-    }
     std::thread::spawn(move || done.send(bank.wait_all(&p, &AtomicBool::new(false)).map(|all| all.len())));
-    assert_eq!(wait.recv_timeout(Duration::from_secs(60)).unwrap(), Ok(20));
+    assert_eq!(wait.recv_timeout(Duration::from_secs(60)).unwrap(), Ok(1));
 }
