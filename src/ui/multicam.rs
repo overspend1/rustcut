@@ -56,7 +56,8 @@ impl Editor {
         match a {
             Action::MakeMulticam => self.choose_cameras(),
             Action::FollowVoices => self.follow_voices(),
-            Action::ShowCameras => self.multicam.single = !self.multicam.single,
+            Action::ShowCameras if there(self) => self.multicam.single = !self.multicam.single,
+            Action::ShowCameras => {}
             _ => {
                 let n = Action::CAMERAS.iter().position(|c| *c == a).unwrap_or(0);
                 self.camera(n);
@@ -71,12 +72,11 @@ impl Editor {
         here.filter(|c| !c.off).find(|c| self.p.camera_of(c).is_some()).map(|c| c.id)
     }
 
-    /// Show camera `n`, counted from 0. While it plays that is a cut, else the whole piece at the playhead gets it.
+    /// Show camera `n` of the multicam clip at the playhead, counted from 0: from here on while it plays, else in all of the piece.
+    /// Without such a clip nothing happens.
     pub fn camera(&mut self, n: usize) {
         let head = self.head();
-        let Some(id) = self.cameras_at(head) else {
-            return self.say("Put the playhead on a multicam clip first");
-        };
+        let Some(id) = self.cameras_at(head) else { return };
         let cut = self.rate != 0.0 && !self.held;
         self.show_camera(&[id].into(), n, Some(head), cut);
     }
@@ -920,7 +920,7 @@ pub fn tab(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     let word = t!("All cameras in the player");
     let wide = widgets::toggle_room(ui, word, 120.0).min(line.width());
     if toggle(ui, row::take(&mut line, wide), icons::SQUARES_FOUR, word, !ed.multicam.single).clicked() {
-        ed.act(Action::ShowCameras);
+        ed.multicam.single = !ed.multicam.single;
     }
     ui.add_space(4.0);
     let hint = t!("Every camera has a track there. Move one that is not in step, colour one, or add another one on a new video track");

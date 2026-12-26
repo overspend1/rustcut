@@ -19,7 +19,7 @@ pub struct Voices {
 }
 
 /// How loud the voices in a recording are for every tenth of a second, in dB.
-fn loud(s: &[[i16; 2]]) -> Vec<f32> {
+fn loud(s: &[Frame]) -> Vec<f32> {
     let k = |hz: f32| 1.0 - (-std::f32::consts::TAU * hz / SR as f32).exp();
     let (low, high) = (k(200.0), k(3500.0));
     let (mut a, mut b) = (0f32, 0f32);
@@ -27,7 +27,7 @@ fn loud(s: &[[i16; 2]]) -> Vec<f32> {
         .map(|c| {
             let mut sum = 0f32;
             for v in c {
-                let x = (v[0] as f32 + v[1] as f32) / 65536.0;
+                let x = (v[0] + v[1]) / 2.0;
                 a += (x - a) * low;
                 b += (x - a - b) * high;
                 sum += b * b;

@@ -370,8 +370,7 @@ fn another_camera_is_no_other_sound() {
     assert!(off(flat(&whole), flat(&over)) <= 2.0 * STEP, "{}", off(flat(&whole), flat(&over)));
     s.p.hear_camera(m, cams[1]);
     let other = s.mix(0, n, 1000);
-    let half =
-        |v: &[Frame]| tone(&v[SR as usize..2 * SR as usize].iter().map(|v| v.map(|x| (x * 32767.0) as i16)).collect::<Vec<_>>(), 660.0);
+    let half = |v: &[Frame]| tone(&v[SR as usize..2 * SR as usize], 660.0);
     assert!(half(&other) > 0.15 && half(&whole) < 0.02, "{} {}", half(&other), half(&whole));
 }
 
