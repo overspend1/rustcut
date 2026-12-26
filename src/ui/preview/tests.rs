@@ -44,7 +44,6 @@ fn measure_playback() {
     let gpu = Gpu::headless().unwrap();
     let mut r = Renderer::new(gpu.clone());
     let fps = p.fps.f64();
-    // every frame of the first clip the slow way, to tell what the others show
     let c = &p.tracks[0].clips[0];
     let s = spec(&p, c, p.media_of(c).unwrap(), SIZE, u32::MAX);
     let mut slow = Pool::default();
@@ -107,10 +106,9 @@ fn measure_playback() {
             t.elapsed().as_millis()
         };
 
-        // a second and a half again and again, with and without having the start ready
         for round in [None, Some((60, 150))] {
             r.pool = fresh();
-            r.pool.keep = 0; // as if the part was too long to remember
+            r.pool.keep = 0;
             until(&mut r, 60);
             r.round = round;
             let (start, mut last, mut gap) = (Instant::now(), Instant::now(), Duration::ZERO);
@@ -156,7 +154,6 @@ fn measure_playback() {
             );
         }
 
-        // from a jump to any picture of the right place, and to the real one
         r.pool = fresh();
         let jumps = [20, 250, 130, 290, 90, 200, 60, 170];
         r.pool.get(c.id, &s, 0, false);
@@ -184,7 +181,6 @@ fn measure_playback() {
         let t: Vec<u128> = (200..280).rev().map(|f| until(&mut r, f)).collect();
         println!("80 steps back: {} ms on average, {} at most", t.iter().sum::<u128>() / 80, t.iter().max().unwrap());
 
-        // a mouse dragging the playhead to and fro inside one clip
         r.pool = fresh();
         while ffmpegs() > 0 {
             std::thread::sleep(Duration::from_millis(5));
@@ -225,22 +221,18 @@ fn dragging_handles() {
     c.anim(Param::Scale).v = 0.5;
     c.anim(Param::Rotation).v = 90.0;
     let go = |c: &Clip, grab, from, to| dragged(c, 0.0, grab, natural, canvas, from, to, 0.0);
-    // from the middle of the canvas a quarter to the right and to the top edge
     let to = vec2(960.0 + 480.0, 0.0);
     assert_eq!(go(&c, Grab::Move, vec2(960.0, 540.0), to), [(Param::X, 0.25), (Param::Y, -0.5)]);
-    // a corner twice as far from the anchor is twice the size, also when it goes sideways from there
     let corner = vec2(960.0 + 270.0, 540.0 - 480.0);
     let [(Param::Scale, s)] = go(&c, Grab::Scale, corner, corner + vec2(270.0, -480.0))[..] else { panic!() };
     assert!((s - 1.0).abs() < 1e-4, "{s}");
     let [(Param::Scale, s)] = go(&c, Grab::Scale, corner, corner + vec2(480.0, 270.0))[..] else { panic!() };
     assert!((s - 0.5).abs() < 1e-4, "{s}");
-    // turned by 90 degrees the left edge is on top: 240 of 960 pixels down cuts off a quarter
     let [(Param::CropL, v)] = go(&c, Grab::Crop(0), vec2(960.0, 60.0), vec2(1000.0, 300.0))[..] else { panic!() };
     assert!((v - 0.25).abs() < 1e-4, "{v}");
     let [(Param::CropR, v)] = go(&c, Grab::Crop(2), vec2(960.0, 1020.0), vec2(960.0, -5000.0))[..] else { panic!() };
     assert_eq!(v, 0.99);
 
-    // turned like that its right side is below: twice as far from the middle is twice as wide, and to the side nothing happens
     let below = vec2(960.0, 540.0 + 480.0);
     assert_eq!(go(&c, Grab::Stretch(2), below, vec2(700.0, 540.0 + 960.0)), [(Param::Width, 2.0)]);
     let [(Param::Height, s)] = go(&c, Grab::Stretch(1), vec2(960.0 + 270.0, 540.0), vec2(960.0 + 135.0, 0.0))[..] else { panic!() };
@@ -264,7 +256,6 @@ fn dragging_handles() {
 
 #[test]
 fn a_crop_keeps_its_shape() {
-    // a square out of a picture twice as wide as high
     for (side, crop) in [(0, [0.3, 0.0, 0.2, 0.0]), (2, [0.1, 0.0, 0.6, 0.0]), (1, [0.25, 0.4, 0.25, 0.0]), (3, [0.0, 0.0, 0.0, 0.1])] {
         let [l, t, r, b] = shaped(crop, side, 0.5);
         assert!(((1.0 - l - r) / (1.0 - t - b) - 0.5).abs() < 1e-4, "{side}: {l} {t} {r} {b}");
@@ -274,7 +265,6 @@ fn a_crop_keeps_its_shape() {
     }
 }
 
-/// Pulled at its side a text gets longer lines: its box is as wide as was asked for, and wider never breaks a line that was whole.
 #[test]
 fn the_box_of_a_text_goes_with_the_mouse() {
     let mut r = Renderer::new(Gpu::headless().unwrap());
@@ -296,7 +286,6 @@ fn the_box_of_a_text_goes_with_the_mouse() {
         s.wide = Some(lines_of(&TextStyle { wide: None, ..s.clone() }, own, canvas, 0.6));
         let half = size(&s);
         assert!((half.x - own.x * 0.6).abs() < 8.0 && half.y > own.y * 1.5, "{half} from {own}");
-        // from there it goes on without a jump
         assert!((lines_of(&s, half, canvas, 1.0) - s.wide.unwrap()).abs() < 0.004);
         s.wide = None;
         assert_eq!(size(&s), own);

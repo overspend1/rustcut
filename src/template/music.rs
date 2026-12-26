@@ -110,7 +110,6 @@ impl Song {
                     m.add(at + t * step, 0.3, 0.0, 0.35, |t, z| {
                         let hiss = z - last * 0.6;
                         last = z;
-                        // three hands that are not quite together
                         let hands = if t < 0.022 { 1.0 - (t % 0.011) / 0.011 } else { (-(t - 0.022) * 19.0).exp() };
                         (hiss * 0.33 + (TAU * 190.0 * t).sin() * 0.2 * (-t * 30.0).exp()) * hands
                     });

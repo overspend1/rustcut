@@ -11,7 +11,7 @@ const SLIDER: f32 = 160.0;
 const KEY: f32 = 18.0;
 const KEYS: f32 = 60.0;
 
-/// One value on one line: name, slider, number, key. The columns are the same everywhere, so all groups line up.
+/// One value on one line: name, slider, number, key.
 pub struct Row {
     pub ui: Ui,
     pub name: Response,
@@ -21,7 +21,6 @@ pub struct Row {
     pub keys: Rect,
 }
 
-/// how a number is shown and how far it goes
 pub struct Num {
     pub min: f64,
     pub max: f64,
@@ -96,7 +95,6 @@ pub fn number(ui: &mut Ui, rect: Rect, prefix: &str, (v, mixed): (f64, bool), n:
     } else if n.unit == SIDES {
         d = d.custom_formatter(|v, _| side_name(v)).custom_parser(side);
     } else {
-        // a button grows to both sides when its text is too long
         let text = format!("{}{v:.*}{}", t!(prefix), n.decimals, t!(n.unit));
         let wide = ui.painter().layout_no_wrap(text, theme::BODY, theme::TEXT).size().x;
         let left = (rect.width() - wide) / 2.0;
@@ -120,7 +118,7 @@ pub fn number(ui: &mut Ui, rect: Rect, prefix: &str, (v, mixed): (f64, bool), n:
     r.changed().then_some(x)
 }
 
-/// Room for the name of a value in English, `label` has it for the language of the window. No name is longer, a test looks at that.
+/// Room for the name of a value in English, `label` has it for the window's language. A test checks no name is longer.
 pub const LABEL: f32 = 76.0;
 /// the same in a panel of this width, very narrow ones have to cut some names off
 pub fn label(width: f32) -> f32 {
@@ -134,7 +132,6 @@ impl Row {
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt(name));
         ui.spacing_mut().interact_size.x = 20.0;
         ui.spacing_mut().button_padding.x = 5.0;
-        // widths of name, number and keyframe buttons, the slider gets the rest
         let (value, keys) = if rect.width() < 300.0 { (54.0, KEY) } else { (60.0, KEYS) };
         let mut rest = rect;
         let label = take(&mut rest, label(rect.width()));
@@ -411,7 +408,6 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel, name: &str, s: impl Into<Sl
     if row.name.on_hover_text(t!("Double click to reset")).double_clicked() {
         reset(ed, sel, &[s]);
     }
-    // the diamond has a menu of its own
     drive::right_click(ed, ui, sel, place, s);
     keys(ed, ui, rect, all, sel, &[s]);
 }
@@ -541,7 +537,6 @@ pub fn keys<S: Into<Slot> + Copy>(ed: &mut Editor, ui: &mut Ui, rect: Rect, line
         ui.add_space(label(line.width()) + GAP);
         inspector_animation::ease_button(ui, &mut now);
     });
-    // not only when it says it is done, so dragging its numbers shows at once
     if now != old {
         sel.change(ed, |c| {
             let t = head - c.start;

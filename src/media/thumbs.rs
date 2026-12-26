@@ -24,7 +24,7 @@ pub fn thumbs(m: &Media) -> Option<Thumbs> {
     let colours = scaled(&m.path, (!m.hdr).then_some(&m.matrix), m.alpha, (w, h), "area", None, ",format=rgba");
     filter(&mut c, &m.path, &(rate + &colours));
     c.args(["-f", "rawvideo", "pipe:1"]);
-    // ffmpeg hung here now and then, and four that hang are all the editor starts. A long video is read from end to end.
+    // ffmpeg hangs here now and then, the timeout grows with the length of the file
     let out = within(c, Duration::from_secs_f64(60.0 + m.dur / 8.0)).ok()?;
     let frames: Vec<_> = out.stdout.chunks_exact((w * h * 4) as usize).map(|f| f.to_vec()).collect();
     (!frames.is_empty()).then_some(Thumbs { every, w, h, frames })
@@ -64,7 +64,7 @@ impl Frame {
     }
 }
 
-/// A few seconds of a video from `at`, small and 16:9, to show what an effect does to it. One picture of a still.
+/// A few seconds of a video from `at`, small and 16:9. One picture of a still.
 pub fn reel(m: &Media, at: f64, rate: f64) -> Vec<Frame> {
     let (w, h) = (320, 180);
     let mut c = ffmpeg();

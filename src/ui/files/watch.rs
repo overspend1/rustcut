@@ -1,5 +1,4 @@
-//! Which files of the project are there. Everybody who has to know it asks here: timeline, library, menu, and what did not work
-//! with a file and can be tried again.
+//! Which files of the project are there, and which did not work and can be tried again.
 use crate::model::{Media, away};
 use crate::ui::{Editor, Msg};
 use std::collections::{BTreeMap, HashSet};

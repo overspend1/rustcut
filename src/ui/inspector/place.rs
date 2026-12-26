@@ -28,7 +28,6 @@ pub struct Spot {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum How {
-    /// all of it is seen
     Fit,
     /// nothing of the area stays empty, the canvas hides the rest
     Fill,
@@ -84,7 +83,6 @@ pub fn sent(c: &Clip, t: i64, natural: Vec2, canvas: Vec2, spot: &Spot) -> Value
     let area = Rect::from_min_max(pos2(l * canvas.x, top * canvas.y), pos2(r * canvas.x, b * canvas.y));
     let sideways = (c.get(Param::Rotation, t as f64).rem_euclid(180.0) - 90.0).abs() < 45.0;
     let turned = |ratio: f32| if sideways { 1.0 / ratio } else { ratio };
-    // the shape it has once it is stretched
     let shape = natural * Vec2::from(c.ratio(t as f64));
     let half = cut(shape, turned(canvas.x / 2.0 / canvas.y));
     // words are never cut
@@ -119,7 +117,6 @@ fn send(ed: &mut Editor, sel: &Sel, to: impl Fn(&Clip, i64, Vec2, Vec2) -> Value
     for (id, t, values) in new {
         let Some(c) = ed.edit().clip_mut(id) else { continue };
         for (p, v) in values {
-            // a value that stays needs no key
             if (c.get(p, t as f64) - v).abs() > 1e-5 {
                 c.anim(p).set(t, v);
             }
@@ -138,7 +135,6 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     let canvas = vec2(p.w as f32, p.h as f32);
     let wide = ui.available_width() >= 300.0;
 
-    // the picture with the places beside it, or over them in a narrow panel
     let mut area = line(ui, if wide { 128.0 } else { 126.0 });
     let three = 3.0 * (50.0 + 25.0 * (crate::lang::now().room - 1.0));
     let tiles = if wide {
@@ -159,7 +155,6 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
         let at = tiles.min + vec2((i % columns) as f32, (i / columns) as f32) * size;
         Rect::from_min_size(at, size - vec2(GAP, GAP))
     };
-    // on a canvas of its own shape a clip fits and fills, one of them says it
     let mut found = false;
     for (i, spot) in SPOTS.iter().enumerate() {
         let to = sent(&first, t, natural, canvas, spot);
@@ -212,7 +207,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     if changed(sel, &STRETCH) && back(ui, rest, t!("Width and height")).clicked() {
         unstretch(ed, ui, &sel.ids);
     }
-    // The keys come last. They only show under the mouse, and one more thing before a field takes the click from it
+    // keys come last, a field would take the click before them
     keys(ed, ui, key, line_of_size, sel, &[Param::Scale]);
     keys(ed, ui, both, all, sel, &STRETCH);
 }
@@ -232,8 +227,7 @@ pub fn unstretch(ed: &mut Editor, ui: &Ui, ids: &BTreeSet<Id>) {
 pub fn lock(id: Id) -> egui::Id {
     egui::Id::unique(("width and height apart", id))
 }
-/// Can width and height of this clip be changed one by one? Without a choice one that is stretched can, or nobody would see why
-/// it looks like that.
+/// Can width and height be changed one by one? Without a saved choice, a stretched clip can.
 fn apart(ui: &Ui, c: &Clip) -> bool {
     ui.data(|d| d.get_temp(lock(c.id))).unwrap_or_else(|| [Param::Width, Param::Height].iter().any(|p| c.params.contains_key(p)))
 }
@@ -290,7 +284,6 @@ fn layer(ed: &mut Editor, ui: &Ui, paint: &egui::Painter, c: &Clip, v: View) {
                 handles::quad(&u, u.crop, s.tex.id(), s.uv(0.0), (c.flip_h, c.flip_v), v, paint, tint);
             }
         }
-        // the moving picture is in the player, here only its place matters
         Kind::Visual(_) | Kind::Adjust => {
             // one can look through an adjustment layer
             let adjust = c.kind == Kind::Adjust;
@@ -306,13 +299,11 @@ fn spot_tile(ui: &Ui, rect: Rect, canvas: Vec2, spot: &Spot, on: bool) -> bool {
     let r = ui.interact(rect, ui.scope_id().with(spot.name), Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, crate::lang::text_in("place", spot.name)));
     let color = under(ui.painter(), rect, &r, on, theme::RAISED);
-    // the canvas drawn into the upper part of the tile
     let room = Rect::from_min_max(rect.min + vec2(8.0, 6.0), rect.max - vec2(8.0, 20.0));
     let screen = Rect::from_center_size(room.center(), canvas * (room.size() / canvas).min_elem());
     let [l, t, right, b] = spot.area;
     let mut part = Rect::from_min_max(screen.lerp_inside(vec2(l, t)), screen.lerp_inside(vec2(right, b)));
     if spot.name == "Fit" {
-        // borders at both sides, that is what it means
         part = part.shrink2(vec2(part.width() * 0.2, 0.0));
     }
     let paint = ui.painter();
@@ -330,7 +321,7 @@ fn label(ui: &Ui, rect: Rect, text: &str, color: Color32) {
 fn grid(ui: &Ui, rect: Rect, canvas: Vec2, c: &Clip, t: i64, natural: Vec2) -> Option<Vec2> {
     let b = bounds(c, t as f64, natural, canvas);
     let room = canvas - b.size();
-    // a clip as large as the canvas stands at all of them, that is the middle, unless it was pushed aside
+    // a clip as large as the canvas is in the middle, unless it was pushed aside
     let at = |i: usize| match room[i].abs() < 1.0 {
         true if b.min[i].abs() < 1.0 => 0.5,
         true => f32::INFINITY,
@@ -398,7 +389,6 @@ pub fn turn(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
             sel.change(ed, |c| {
                 let t = inside(c, head);
                 let v = c.get(Param::Rotation, t as f64) + by;
-                // once around is where it was
                 c.anim(Param::Rotation).set(t, if v.abs() >= 360.0 { v % 360.0 } else { v });
             });
         }
@@ -531,7 +521,6 @@ mod tests {
 
     #[test]
     fn spots_are_where_they_say() {
-        // a wide video on a wide canvas, then a tall one, with the anchor somewhere else and turned by a quarter
         let canvas = vec2(1920.0, 1080.0);
         let [fit, fill, left, right, corner] = SPOTS;
         let (c, wide) = (clip(), vec2(1920.0, 1080.0));
@@ -544,13 +533,11 @@ mod tests {
         c.anim(Param::Rotation).v = 90.0;
         near(at(&c, &sent(&c, 0, tall, canvas, &fill), tall, canvas), [0.0, 0.0, 1920.0, 1080.0]);
         near(at(&c, &sent(&c, 0, tall, canvas, &left), tall, canvas), [0.0, 0.0, 960.0, 1080.0]);
-        // one that is stretched to a square goes there as a square
         let mut s = clip();
         (s.anim(Param::Width).v, s.anim(Param::Height).v) = (0.75, 4.0 / 3.0);
         near(at(&s, &sent(&s, 0, wide, canvas, &fit), wide, canvas), [420.0, 0.0, 1500.0, 1080.0]);
         near(at(&s, &sent(&s, 0, wide, canvas, &fill), wide, canvas), [0.0, -420.0, 1920.0, 1500.0]);
         near(at(&s, &sent(&s, 0, wide, canvas, &left), wide, canvas), [0.0, 0.0, 960.0, 1080.0]);
-        // back from the half: all of the picture is there again
         for (p, v) in sent(&c, 0, tall, canvas, &left) {
             c.anim(p).v = v;
         }

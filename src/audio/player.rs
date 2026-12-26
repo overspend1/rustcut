@@ -14,7 +14,6 @@ const SOFT: usize = FADE / 4;
 struct Play {
     project: Arc<Project>,
     playing: bool,
-    /// next sample to mix
     next: i64,
     ring: VecDeque<Wide>,
     /// which samples of the project are in the ring: where a part begins, and how many are left of it
@@ -23,22 +22,18 @@ struct Play {
     round: Option<(i64, i64)>,
     /// samples of the project per sample heard: 1, 2 for double speed, below zero for backwards
     speed: i64,
-    /// when the sound card last took samples
     taken: Instant,
     /// changes on every seek, so a mix that was under way is thrown out
     turn: u64,
     /// loudest samples before clipping: in the stretch of 50 ms that is playing, and in the one before
     level: [[f32; 2]; 2],
     heard: usize,
-    /// speakers the sound card has and the project uses
     channels: usize,
     /// heard on top of the project, also while it stands still
     also: Also,
     /// seconds from handing samples to the sound card until they are heard, as the system says
     late: f64,
-    /// what is heard while the playhead is moved by hand
     scrub: Scrub,
-    /// samples since it began to play, the first ones come softly
     since_start: usize,
     /// how many samples the sound card takes at a time
     lump: usize,
@@ -88,7 +83,6 @@ impl Play {
         self.place(self.since() as usize) as f64
     }
     fn start(&mut self, frame: i64, speed: i64) {
-        // backwards from the end of the frame, so it is seen as long as the others
         let fps = self.project.fps;
         self.next = if speed < 0 { fps.sample(frame + 1) - 2 } else { fps.sample(frame) };
         self.speed = speed;
@@ -212,14 +206,12 @@ impl Player {
                     device = if quiet { None } else { me.open(&broken) };
                 }
                 if !quiet && device.is_none() && tried.elapsed() > Duration::from_secs(3) {
-                    // headphones unplugged, or no sound card yet
                     device = me.open(&broken);
                     tried = Instant::now();
                 }
                 let job = {
                     let mut s = me.0.lock().unwrap();
                     if s.playing && device.is_none() {
-                        // no sound card: use up samples by the clock
                         let n = (s.taken.elapsed().as_secs_f64() * SR as f64) as usize;
                         let n = n.min(s.ring.len());
                         (0..n).for_each(|_| tap.put(s.take()));
@@ -277,7 +269,6 @@ impl Player {
         let device = cpal::default_host().default_output_device()?;
         let wanted = self.0.lock().unwrap().project.speakers.channels().max(2);
         let there = device.default_output_config().map_or(2, |c| c.channels() as usize);
-        // 7.1 on six speakers is folded to those, anything on fewer to two
         let channels = [8, 6, 2].into_iter().find(|n| *n <= wanted && *n <= there).unwrap_or(2);
         self.0.lock().unwrap().channels = channels;
         // Windows converts to whatever the device runs at
@@ -314,8 +305,7 @@ impl Player {
         std::mem::swap(&mut s.project, &mut project);
         s.scrub.go(Piece::new(fps, frame, way));
     }
-    /// Edits made while playing, and the frames between which it goes around, the end not included. Going around
-    /// is done here and not by a jump from outside, so there is no gap.
+    /// Edits made while playing, and the frames it goes around between, the end not included.
     pub fn update(&self, project: &Arc<Project>, round: Option<(i64, i64)>) {
         let mut s = self.0.lock().unwrap();
         s.round = round.map(|(a, b)| (project.fps.sample(a), project.fps.sample(b))).filter(|r| r.0 < r.1);
@@ -352,7 +342,6 @@ impl Player {
     pub fn also_at(&self) -> Option<usize> {
         self.0.lock().unwrap().also.began()
     }
-    /// levels of every track
     pub fn meters(&self) -> &Meters {
         &self.1
     }
@@ -363,8 +352,7 @@ impl Player {
     }
 }
 
-/// Without a sound card, what would go to one can be written to a file, as f32 for two speakers with all the silence
-/// in between: RUSTCUT_HEAR=file. Only for trying things, so not in a release.
+/// Without a sound card, what would go to one is written to a file named by RUSTCUT_HEAR, in debug builds only.
 struct Tap(Option<(std::io::BufWriter<std::fs::File>, Instant, u64)>);
 
 impl Tap {
@@ -378,7 +366,6 @@ impl Tap {
             *n += 1;
         }
     }
-    /// nothing sounds now
     fn quiet(&mut self) {
         while self.0.as_ref().is_some_and(|(_, from, n)| *n < (from.elapsed().as_secs_f64() * SR as f64) as u64) {
             self.put(Wide::default());
@@ -408,12 +395,10 @@ fn going_around_leaves_no_gap() {
         since_start: SOFT,
         lump: 0,
     };
-    // samples carry their own number, 3 are always ready before some are taken
     for (speed, next, want) in [
         (1, 95, vec![95, 96, 97, 98, 99, 50, 51]),
         (2, 95, vec![95, 97, 99, 50, 52]),
         (-1, 52, vec![52, 51, 50, 99, 98]),
-        // it begins before the part that is repeated
         (1, 47, vec![47, 48, 49, 50, 51]),
     ] {
         let mut p = play(speed, next, Some((50, 100)));
@@ -424,7 +409,6 @@ fn going_around_leaves_no_gap() {
                 let block: Vec<_> = (0..n as i64).map(|i| Wide::from([(p.next + i * p.speed) as f32 / 1000.0; 8])).collect();
                 p.put(&block);
             }
-            // what the clock says is what is heard, now and a moment later
             let (now, soon) = (p.place(0), p.place(9));
             assert_eq!(p.take()[0], now as f32 / 1000.0);
             heard.push(now);
@@ -435,13 +419,12 @@ fn going_around_leaves_no_gap() {
             assert_eq!(heard[..10], heard[50..], "the same after one round");
         }
     }
-    // a round shorter than what is mixed ahead
     let mut p = play(1, 10, Some((10, 13)));
     (0..5).for_each(|_| p.put(&vec![Wide::default(); p.room(16)]));
     assert_eq!((0..7).map(|i| p.place(i)).collect::<Vec<_>>(), [10, 11, 12, 10, 11, 12, 10]);
 }
 
-/// How long the sound card and a microphone wait for our locks while the window draws, the mixer runs and everything is busy:
+/// How long the sound card and a microphone wait for our locks while everything is busy:
 /// `BUSY=20 SECS=20 cargo test how_long_the_card_waits -- --ignored --nocapture`
 #[test]
 #[ignore = "only measures"]
@@ -469,7 +452,6 @@ fn how_long_the_card_waits() {
             over(5.0)
         );
     };
-    // a thread that is woken every so many ms, with how late it was
     let every = |ms: f64, job: &mut dyn FnMut(f64)| {
         let (begin, mut n) = (Instant::now(), 0.0);
         while on.load(Ordering::Relaxed) {
@@ -516,7 +498,6 @@ fn how_long_the_card_waits() {
         scope.spawn(|| {
             let (mut whole, mut n) = (vec![], 0);
             every(7.0, &mut |_| {
-                // an edit in every picture, and a jump twice a second
                 let new = Arc::new((*p).clone());
                 n += 1;
                 let from = Instant::now();
@@ -531,7 +512,6 @@ fn how_long_the_card_waits() {
             say("the window, five calls", whole);
         });
         scope.spawn(|| {
-            // as an export does
             let (mut mixer, mut out, mut at) = (Mixer::new(None), vec![[0f32; 2]; 24000], 0);
             while on.load(Ordering::Relaxed) {
                 mixer.mix(&p, &s.bank, at % (secs as i64 * SR), 1, &mut out);

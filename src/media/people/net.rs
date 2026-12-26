@@ -1,8 +1,6 @@
 //! Finds people in a video: Robust Video Matting by Lin, Yang, Saleemi and Sengupta (GPL-3.0), the small one with MobileNetV3.
-//! It looks at one picture after the other and remembers what it saw, so the edges hold still.
-//!
-//! Only the sums are here, no library is needed for them: folds with small kernels, and a few functions between. The weights
-//! come from the file its authors publish. Numbers lie as rows of places, all channels of a place side by side.
+//! Only the sums are here, no library: folds with small kernels and a few functions between. Numbers are rows of places,
+//! all channels of a place side by side.
 use crate::lock::Mutex;
 use crate::model::unhalf;
 use std::any::Any;
@@ -12,7 +10,6 @@ use std::sync::{Arc, Barrier};
 /// so many channels are worked out at once, two registers of most processors
 const LANE: usize = 16;
 
-/// a picture with any number of channels
 #[derive(Default)]
 struct Map {
     w: usize,
@@ -21,7 +18,6 @@ struct Map {
     d: Vec<f32>,
 }
 
-/// Large pieces of memory are used again, the system would have to clear them each time.
 static SPARE: Mutex<Vec<Vec<f32>>> = Mutex::new(vec![]);
 
 impl Map {
@@ -44,7 +40,7 @@ impl Drop for Map {
     }
 }
 
-/// Threads that stay: a picture has a hundred steps, starting some for each would take longer than the sums.
+/// Threads that stay, starting them for each step would cost more than the sums.
 struct Crew {
     /// what to do, a line where all begin, one where all have ended, and what went wrong on the way
     job: Arc<(Mutex<Option<Job>>, Barrier, Barrier, Mutex<Option<Box<dyn Any + Send>>>)>,
@@ -77,7 +73,6 @@ impl Crew {
         let quick = is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma");
         #[cfg(not(target_arch = "x86_64"))]
         let quick = cfg!(target_arch = "aarch64");
-        // to see how an old processor does
         #[cfg(test)]
         let quick = quick && std::env::var_os("SLOW").is_none();
         Crew { job, one: Mutex::new(()), n, quick }
@@ -100,7 +95,6 @@ impl Crew {
     /// `work` for every row of `to`, each done by whoever is free.
     fn rows(&self, to: &mut Map, work: impl Fn(usize, &mut [f32]) + Sync) {
         let (h, row) = (to.h, to.w * to.c);
-        // a few rows at a time, or they would only wait for each other
         let some = (h / (self.n * 4)).max(1);
         let left = Mutex::new(to.d.chunks_mut(row * some).enumerate());
         self.all(&|| {
@@ -119,7 +113,6 @@ impl Drop for Crew {
     }
 }
 
-/// what comes after a fold
 #[derive(Clone, Copy, PartialEq)]
 enum Then {
     Nothing,
@@ -206,7 +199,6 @@ impl Fold {
     #[inline(always)]
     fn row<const FMA: bool>(&self, x: &Map, y: usize, step: usize, wide: usize, then: Then, row: &mut [f32]) {
         let (w, reach) = (row.len() / self.out, self.k / 2 * wide);
-        // what lies outside of the picture is 0, so it is left out
         let inside = |at: usize, size: usize| {
             let from = reach.saturating_sub(at).div_ceil(wide);
             from..self.k.min((size + reach - at).div_ceil(wide))
@@ -281,7 +273,6 @@ fn mix<const FMA: bool, const P: usize>(v: [&[f32]; P], k: &[f32], sums: &mut [[
     *sums = s;
 }
 
-/// one after the other in the file
 struct Parts<'a>(&'a [u8]);
 enum Part<'a> {
     Number(u64),
@@ -398,7 +389,6 @@ impl Walk<'_> {
     fn step(&mut self, x: &Map, step: usize, wide: usize, then: Then) -> Map {
         self.1.next().unwrap().run(self.0, x, step, wide, then)
     }
-    /// how it all is on average
     fn mean(&self, x: &Map) -> Map {
         let mut to = Map::new(1, 1, x.c);
         to.d.fill(0.0);
@@ -451,7 +441,6 @@ impl Walk<'_> {
         });
         to
     }
-    /// half as large
     fn less(&self, x: &Map) -> Map {
         let mut to = Map::new(x.w / 2, x.h / 2, x.c);
         self.0.rows(&mut to, |y, row| {
@@ -516,7 +505,6 @@ impl Net {
 
     /// The next picture, red, green and blue. Both sides have to be multiples of 16.
     /// Gives a line for each place: how opaque a pixel there is by how bright it is, as what it grows by and where it begins.
-    /// So the matte of a larger picture gets the edges and hairs of that one (`People`).
     pub fn look(&mut self, w: usize, h: usize, rgb: &[u8]) -> Vec<[f32; 2]> {
         assert!(w.is_multiple_of(16) && h.is_multiple_of(16) && rgb.len() == w * h * 3);
         let mut go = Walk(&self.crew, self.folds.iter());
@@ -553,7 +541,6 @@ impl Net {
         let by = go.go(&whole, Then::Sigmoid);
         go.scale(&mut x, &by);
 
-        // and back to the full size, each time with what was there on the way down
         let two = go.less(&src);
         let four = go.less(&two);
         let small = [go.less(&four), four, two];

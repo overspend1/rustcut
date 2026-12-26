@@ -16,7 +16,7 @@ pub type Pose4 = [f32; 4];
 
 /// ends every file, change it when anything about them changes
 const MAGIC: u64 = u64::from_le_bytes(*b"rcsteady");
-/// lines of the pictures that are compared
+/// height of the pictures that are compared, in pixels
 const SIDE: u32 = 180;
 
 /// The way of the camera, one entry for every frame of the source at its usual rate.
@@ -168,7 +168,7 @@ pub(super) fn look(m: &Media, mut progress: impl FnMut(f32)) -> Option<Way> {
 struct Views(Vec<(usize, usize, Vec<f32>)>);
 
 impl Views {
-    /// `light` is how bright the picture is on average. All are compared at the same brightness, a lamp that flickers is no cut.
+    /// `light` is the average brightness. All are compared at the same brightness, so a flickering lamp is no cut.
     fn new(data: &[u8], w: usize, h: usize, light: f32) -> Views {
         let gain = 110.0 / light.max(25.0);
         let mut all = vec![(w, h, data.iter().map(|v| *v as f32 * gain).collect::<Vec<_>>())];
@@ -186,8 +186,8 @@ impl Views {
     }
 }
 
-/// How `b` moved against `a`, None when they have nothing to do with each other. First the whole picture is tried in many places at
-/// its smallest, then the movement is made exact from small to large (Lucas and Kanade, for the picture as one).
+/// How `b` moved against `a`, None when they have nothing to do with each other. First the whole picture is tried in many
+/// places at its smallest, then the movement is made exact from small to large (Lucas and Kanade, for the picture as one).
 fn moved(a: &Views, b: &Views) -> Option<Pose4> {
     let (w, h, small) = a.0.last()?;
     let (_, _, other) = b.0.last()?;
@@ -223,8 +223,7 @@ fn moved(a: &Views, b: &Views) -> Option<Pose4> {
             }
         }
     }
-    // a cut: too much is different, or the picture would have to jump further than any hand can shake
-    // Real cuts leave 59 and more, a shot in which somebody throws her head around at most 27.
+    // a cut: too much is different, or the picture would have to jump further than a hand can shake
     (left < 40.0 && m[0].abs() < 0.4 && m[1].abs() < 0.4 && m[2].abs() < 0.35 && m[3].abs() < 0.25).then_some(m)
 }
 
@@ -236,11 +235,9 @@ fn refine((w, h, a): &(usize, usize, Vec<f32>), (_, _, b): &(usize, usize, Vec<f
     let grow = m[3].exp();
     let mut sums = [[0f64; 5]; 4];
     let (mut off, mut n) = (0f64, 0f64);
-    // a quarter of a large picture says as much as all of it
     let step = if *w > 200 { 2 } else { 1 };
     for y in (1..h - 1).step_by(step) {
         for x in (1..w - 1).step_by(step) {
-            // a place of the picture before, and where that is now
             let (px, py) = ((x as f32 + 0.5 - cx) / size, (y as f32 + 0.5 - cy) / size);
             let (rx, ry) = (grow * (px * cos - py * sin), grow * (px * sin + py * cos));
             let (qx, qy) = ((rx + m[0]) * size + cx - 0.5, (ry + m[1]) * size + cy - 0.5);
@@ -256,7 +253,7 @@ fn refine((w, h, a): &(usize, usize, Vec<f32>), (_, _, b): &(usize, usize, Vec<f
             let gx = (mix(ix + 1, iy) - mix(ix - 1, iy)) * 0.5 * size;
             let gy = (mix(ix, iy + 1) - mix(ix, iy - 1)) * 0.5 * size;
             let d = a[y * w + x] - mix(ix, iy);
-            // people walk through the picture, what does not fit counts less and then nothing (Tukey)
+            // Tukey weight: what does not fit, like people walking through, counts less, then nothing
             const LIMIT: f32 = 24.0;
             let t = (d / LIMIT).powi(2);
             off += d.abs() as f64;
@@ -319,7 +316,6 @@ impl Way {
     /// close by count most. `wide` is how many frames that reaches.
     fn calm(&self, k: usize, wide: f64) -> Pose4 {
         let reach = (wide * 2.5).ceil() as usize;
-        // the picture before and after counts for the same: weight, distance, its square
         let (mut s0, mut s1, mut s2) = (0f64, 0f64, 0f64);
         let (mut v0, mut v1) = ([0f64; 4], [0f64; 4]);
         for i in self.near(k, reach) {
@@ -383,7 +379,6 @@ pub fn steady_turn(fix: Pose4, zoom: f32) -> [f32; 4] {
     [fix[0] * zoom, fix[1] * zoom, fix[2], -fix[3] - zoom.ln()]
 }
 
-/// Looks at one file again, for judging: how many cuts it finds and how long it takes.
 #[test]
 #[ignore]
 fn look_at_footage() {

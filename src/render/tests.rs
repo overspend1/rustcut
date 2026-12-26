@@ -16,7 +16,6 @@ fn colours_transforms_and_transitions() {
     let near = |a: [u8; 3], b: [u8; 3]| {
         assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 4), "{a:?} instead of {b:?}");
     };
-    // the same colour through every matrix, range and size
     for (i, (args, size)) in [
         ("scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:range=tv", "1280x720"),
         ("scale=out_color_matrix=bt601:out_range=tv,format=yuv420p,setparams=colorspace=smpte170m:range=tv", "1280x720"),
@@ -49,12 +48,10 @@ fn colours_transforms_and_transitions() {
     c.anim(Param::X).v = 0.25;
     c.anim(Param::CropL).v = 0.5;
     let s = shot(&mut r, &p, 45);
-    // half size, moved a quarter right: x 160..320, left half cut off
     for (x, y, want) in [(242, 90, B), (318, 90, B), (238, 90, K), (260, 43, K), (260, 47, B)] {
         near(s(x, y), want);
     }
     p.clip_mut(b).unwrap().params.clear();
-    // switched off it is not there, and no transition into or out of it is
     p.clip_mut(b).unwrap().off = true;
     near(shot(&mut r, &p, 45)(160, 90), K);
     p.clip_mut(b).unwrap().trans = Some(Trans::dissolve(20));
@@ -114,7 +111,6 @@ fn animations() {
     let back = d.join("back.png");
     make(&["-f", "lavfi", "-i", "testsrc=s=1280x720", "-frames:v", "1", "-pix_fmt", "rgb24"], &back);
     let mut p = Project { w: 1920, h: 1080, magnetic: false, ..Default::default() };
-    // a video turned and off centre, and a text over it
     let video = put(&mut p, 0, &back, 0, 90, 0);
     let c = p.clip_mut(video).unwrap();
     c.anim(Param::Scale).v = 0.5;
@@ -154,7 +150,6 @@ fn animations() {
         }
         assert!(shot(&mut Renderer::new(gpu.clone()), &p, 6, small) == a, "{kind:?} is the same in the export");
         let apart = far(&shot(&mut r, &p, 6, big), &a, 640, 3);
-        // fine lines are a little softer in the small one
         assert!(apart < 6.0, "{kind:?} looks different at another size: {apart}");
     }
     crate::media::tests::clear(&d);
@@ -165,7 +160,6 @@ fn a_picture_moves_with_a_sound() {
     let d = dir("drives");
     let gpu = Gpu::headless().unwrap();
     let song = d.join("song.wav");
-    // a second of silence, then loud
     make(&["-f", "lavfi", "-i", "aevalsrc='0.8*sin(500*t)*gte(t,1)':d=3:s=48000"], &song);
     let mut p = Project::default();
     let media = p.id();
@@ -187,19 +181,16 @@ fn a_picture_moves_with_a_sound() {
         let lit = |x: usize| (0..360).any(|y| px[(y * 640 + x) * 4] > 200);
         (0..640).filter(|x| lit(*x)).count() as f32
     };
-    // the very first frame already waits for the sound, as an export has to
     let mut r = Renderer::new(gpu.clone());
     let loud = shot(&mut r, &p, 60);
     let quiet = shot(&mut r, &p, 15);
     assert!(wide(&loud) / wide(&quiet) > 1.6, "{} and {}", wide(&loud), wide(&quiet));
-    // whatever was drawn before, by another renderer, and without waiting once the sound is there
     for f in [80, 2, 31] {
         shot(&mut r, &p, f);
     }
     assert!(shot(&mut r, &p, 60) == loud && shot(&mut Renderer::new(gpu.clone()), &p, 60) == loud);
     assert!(r.draw(&p, 60, (640, 360), false));
     assert!(r.grab(false).read(&gpu).unwrap() == loud, "the player shows what the export makes");
-    // a player that has not decoded it yet says that the picture is not final
     assert!(!Renderer::new(gpu.clone()).draw(&p, 60, (640, 360), false));
     crate::media::tests::clear(&d);
 }
@@ -229,7 +220,6 @@ fn clips_that_follow() {
         assert!(far < 0.1, "{what}: {far} pixels off");
     };
 
-    // the one in front is on its way, turned and larger, and nothing jumps when somebody begins to follow
     let c = p.clip_mut(lead).unwrap();
     c.anim(Param::X).keys = line(0.0, 0.2);
     c.anim(Param::Rotation).keys = line(10.0, 100.0);
@@ -242,7 +232,6 @@ fn clips_that_follow() {
     near(at(&mut r, &p, child, 40), alone[0], "following begins");
     near(at(&mut r, &p, last, 40), alone[1], "over another one");
 
-    // like on a stick: the way from the leader to the clip turns and grows with it
     let anchor = |p: &Project, t: f64| [p.clip(lead).unwrap().get(Param::X, t) * 1920.0 + 960.0, 540.0];
     let mid = |c: [[f32; 2]; 4]| [(c[0][0] + c[2][0]) / 2.0, (c[0][1] + c[2][1]) / 2.0];
     let way = |a: [f32; 2], b: [f32; 2]| [b[0] - a[0], b[1] - a[1]];
@@ -251,7 +240,6 @@ fn clips_that_follow() {
     let grown = w1[0].hypot(w1[1]) / w0[0].hypot(w0[1]);
     assert!((turned - 45.0).abs() < 0.05 && (grown - 2.0 / 1.25).abs() < 1e-3, "{turned} degrees, {grown} times");
 
-    // only its place, or only its size
     let part = |r: &mut Renderer, place, size, turn| {
         let mut p = p.clone();
         let f = p.clip_mut(child).unwrap().follow.as_mut().unwrap();
@@ -263,8 +251,6 @@ fn clips_that_follow() {
     let grown = part(&mut r, false, true, false);
     assert!((mid(grown)[0] - was[0]).abs() < 0.1 && ((grown[1][0] - grown[0][0]) / (alone[0][1][0] - alone[0][0][0]) - 1.6).abs() < 1e-3);
 
-    // A leader that comes in with a transition is on the canvas before its start. The push moves its picture, but it
-    // is at its own place all the time, and that is where the follower has to be.
     let mut q = Project::default();
     let mut add = |t: usize, start, len, x: f32| {
         let id = q.id();
@@ -290,20 +276,16 @@ fn clips_that_follow() {
     };
     let first = apart(&mut r, &q, 60);
     for t in 50..120 {
-        // the loop turns it a little, so the way between them turns too, but it is never longer
         let now = apart(&mut r, &q, t);
         assert!((now[0].hypot(now[1]) - first[0].hypot(first[1])).abs() < 0.1, "frame {t}: {first:?} {now:?}");
     }
-    // before anybody sees the leader it waits where it will come in
     assert_eq!(at(&mut r, &q, behind, 10), at(&mut r, &q, behind, 30));
-    // and with a transition the follower is where it is without one
     let mut plain = plain;
     plain.clip_mut(behind).unwrap().follow = q.clip(behind).unwrap().follow;
     for t in 60..120 {
         near(at(&mut r, &plain, behind, t), at(&mut r, &q, behind, t), "the transition of the leader");
     }
 
-    // cutting the one in front shows nowhere
     let whole: Vec<_> = (0..100).step_by(7).map(|t| at(&mut r, &p, last, t)).collect();
     let mut q = p.clone();
     q.split(lead, 33).unwrap();
@@ -311,7 +293,6 @@ fn clips_that_follow() {
     for (i, t) in (0..100).step_by(7).enumerate() {
         near(at(&mut r, &q, last, t), whole[i], "a cut in front");
     }
-    // taken away it leaves everybody where they were seen, with numbers of their own
     for gone in [lead, child] {
         let mut q = p.clone();
         q.clip_mut(child).unwrap().anim(Param::X).keys = line(0.3, 0.3);
@@ -323,7 +304,6 @@ fn clips_that_follow() {
         assert_eq!(q.clip(last).unwrap().follow.is_none(), gone == child);
     }
 
-    // the same picture whatever was drawn before, and by another renderer as in the export
     let c = p.clip_mut(lead).unwrap();
     c.add_motion(When::Loop, Motion::new(MotionKind::Tilt, Fps { num: 30, den: 1 }));
     p.clip_mut(child).unwrap().add_effect(EffectKind::find("glow").unwrap());
@@ -369,7 +349,6 @@ fn animations_as_keys() {
         }
     }
     assert_eq!(baked, 11 * 2 + 14);
-    // the simple ones stay simple
     let p = Project::default();
     let mut c = Clip::new(5, Kind::Text(TextStyle::default()), 0, 90);
     (c.anim_in, c.anim_out) = (vec![Motion::new(MotionKind::Slide, p.fps)], vec![Motion::new(MotionKind::Slide, p.fps)]);
@@ -408,7 +387,6 @@ fn proxies_look_like_the_source() {
         put(&mut p, 0, &d.join(name), 0, 10, 0);
         let m = p.media[0].clone();
         assert_eq!((m.hdr, m.h > m.w), (name == "hdr.mp4", name == "turned.mp4"), "{name}");
-        // the footage in the library, 16:9 as this is
         if name != "turned.mp4" {
             let small = &crate::media::reel(&m, 0.0, 12.0)[0];
             let mut r = Renderer::new(gpu.clone());
@@ -432,7 +410,6 @@ fn proxies_look_like_the_source() {
         });
         assert!(real != small, "{name}: this is no proxy");
         assert!(real.iter().any(|v| *v < 60) && real.iter().enumerate().any(|(i, v)| i % 4 < 3 && *v > 100), "{name}: nothing to see");
-        // compare away from the edges between two bars, where a smaller picture has to be softer
         let at = |px: &[u8], x: usize, y: usize| [0, 1, 2].map(|i| px[(y * p.w as usize + x) * 4 + i]);
         let mut spots = 0;
         for (x, y) in (4..p.w as usize - 4).step_by(7).flat_map(|x| (4..p.h as usize - 4).step_by(7).map(move |y| (x, y))) {
@@ -454,7 +431,7 @@ fn proxies_look_like_the_source() {
     clear(&d);
 }
 
-/// what a blend mode does to one pixel, below and top from 0 to 1. Written apart from the shader on purpose.
+/// what a blend mode does to one pixel, below and top from 0 to 1. Not shared with the shader.
 fn mixed(mode: Blend, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
     let each = |f: &dyn Fn(f32, f32) -> f32| [0, 1, 2].map(|i| f(b[i], s[i]).clamp(0.0, 1.0));
     let lum = |c: [f32; 3]| 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
@@ -538,10 +515,8 @@ fn blend_modes() {
             for i in (0..got.len()).step_by(4) {
                 let of = |v: &[u8]| [0, 1, 2].map(|k| v[i + k] as f32 / 255.0);
                 let (b, s) = (of(&below), of(&top));
-                // the closer to grey, the more the hue is nothing but rounding, one step away from it says nothing
                 let strong = |c: [f32; 3]| c.iter().copied().fold(0.0, f32::max) - c.iter().copied().fold(1.0, f32::min);
                 let off = if mode == Blend::Hue { 2.0 + 1.5 * strong(b) / strong(s).max(0.003) } else { 2.0 };
-                // the picture on top was rounded to 8 bits for this test only, steep modes make a lot of that
                 let near = [-0.5, 0.0, 0.5].map(|d| mixed(mode, b, s.map(|x| (x + d / 255.0).clamp(0.0, 1.0))));
                 for k in 0..3 {
                     let to = |x: f32| (b[k] + (x - b[k]) * opacity) * 255.0;
@@ -570,7 +545,6 @@ fn scene(d: &std::path::Path) -> (Project, [Id; 2]) {
     (p, [video, text])
 }
 
-// in parts, one of them alone holds up everybody at GitHub
 #[test]
 fn effects_1() {
     effects(0);
@@ -593,7 +567,6 @@ fn effects(part: usize) {
     };
     let (small, big) = ((640, 360), (1920, 1080));
     let (mut p, [back, text]) = scene(&d);
-    // a smaller one above it, a shadow needs something to fall on
     let mut c = Clip { id: p.id(), flip_h: true, ..p.clip(back).unwrap().clone() };
     c.anim(Param::Scale).v = 0.6;
     c.anim(Param::Y).v = -0.1;
@@ -601,14 +574,12 @@ fn effects(part: usize) {
     p.place(TrackKind::Video, c);
     p.tracks.swap(2, 3);
     let rest = shot(&mut r, &p, 9, small);
-    // all of them at once: a Mac or Windows is far away, and there other things are wrong than here
     let mut wrong = vec![];
     for kind in EffectKind::all().skip(part).step_by(3) {
         if let Err(e) = r.chain.load(&gpu, kind) {
             panic!("{}: {e}", kind.key);
         }
         for id in ids {
-            // white letters are neither dark nor green
             if kind.group == "Remove background" && id == text {
                 continue;
             }
@@ -618,8 +589,6 @@ fn effects(part: usize) {
             grade_tests::touch(&mut c.effects[0]);
             let a = shot(&mut r, &p, 9, small);
             let moved = far(&a, &rest, 640, 1);
-            // a white text has nothing to sharpen or to bend, and lies in the sharp part of a tilt-shift
-            // and earlier pictures of a photo are the same picture
             let still = kind.looks_back() || kind.knows_footage() || kind.finds_people();
             assert!(moved > 0.02 || id == text || still, "{} does nothing: {moved}", kind.key);
             assert!(shot(&mut r, &p, 9, small) == a, "{} is different every time", kind.key);
@@ -628,7 +597,6 @@ fn effects(part: usize) {
             if apart >= 5.0 {
                 wrong.push(format!("{} looks different at another size: {apart}", kind.key));
             }
-            // half of it is half way there
             let mix = p.clip(id).unwrap().effects[0].slot("mix", 0).unwrap();
             p.clip_mut(id).unwrap().anim_mut(mix).unwrap().v = 0.5;
             let half = shot(&mut r, &p, 9, small);
@@ -674,7 +642,6 @@ fn effect_stacks() {
     let b = shot(&mut r, &with(video, &["blur", "pixelate"]), 9);
     assert!(far(&a, &b, 640, 1) > 1.0);
 
-    // a colour with keys: half way between red and blue
     let mut q = with(video, &["vignette"]);
     let c = q.clip_mut(video).unwrap();
     let e = c.effects[0].clone();
@@ -689,7 +656,7 @@ fn effect_stacks() {
         assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2), "{got:?} at {t}");
     }
 
-    // crop comes before effects: the pixels next to the cut do not know what was there. A blur holds the edge, no black gets in
+    // crop comes before effects: the pixels next to the cut do not know what was there.
     let mut q = with(video, &["blur"]);
     q.tracks.pop();
     q.clip_mut(video).unwrap().anim(Param::CropL).v = 0.5;
@@ -697,12 +664,10 @@ fn effect_stacks() {
     assert_eq!(px(&s, 317, 100), [0; 3]);
     assert!(px(&s, 321, 100).iter().map(|x| *x as u32).sum::<u32>() > 60);
 
-    // an outline of a turned text goes around it, over the edge of what it was
     let mut q = with(text, &["outline", "shadow"]);
     q.clip_mut(text).unwrap().anim(Param::Rotation).v = 30.0;
     assert!(far(&shot(&mut r, &q, 9), &plain, 640, 1) > 2.0);
 
-    // what moves on its own goes on over a cut
     let q = with(video, &["grain"]);
     let mut cut = q.clone();
     cut.split(video, 20).unwrap();
@@ -711,14 +676,12 @@ fn effect_stacks() {
     }
     assert!(shot(&mut r, &q, 10) != shot(&mut r, &q, 11), "grain moves");
 
-    // letters that move one by one, as one picture with a blend mode
     let mut q = with(text, &["glow"]);
     let fps = q.fps;
     let c = q.clip_mut(text).unwrap();
     (c.blend, c.anim_in) = (Blend::Screen, vec![Motion::new(MotionKind::LettersGather, fps)]);
     assert!(far(&shot(&mut r, &q, 9), &plain, 640, 1) > 0.5);
 
-    // masks: the right half of the video, then of an effect
     let half = |c: &mut Clip, of: Id| {
         let at = c.add_mask(of, Form::Half, [16.0 / 9.0, 1.0]).unwrap();
         let angle = c.mask(at).unwrap().slot(of, "angle", 0).unwrap();
@@ -741,7 +704,6 @@ fn effect_stacks() {
     let s = shot(&mut r, &q, 9);
     assert!((0..360).all(|y| near(px(&s, 20, y), px(&whole, 20, y)) && near(px(&s, 620, y), px(&all, 620, y))));
 
-    // a stack works on any texture, for adjustment layers on the finished picture
     let c = q.clip(video).unwrap().clone();
     q.clip_mut(video).unwrap().effects.clear();
     shot(&mut r, &q, 9);
@@ -763,7 +725,6 @@ fn effect_stacks() {
     assert_eq!((out.width(), out.height()), size);
     r.chain.shelf.give(out);
 
-    // a growing clip needs new sizes all the time, they must not pile up
     let mut q = with(video, &["blur", "glow", "shadow"]);
     let a = q.clip_mut(video).unwrap().anim(Param::Scale);
     a.keys = vec![Key { t: 0, v: 0.1, ease: Ease::Linear }, Key { t: 59, v: 6.0, ease: Ease::Linear }];
@@ -805,7 +766,6 @@ fn sheet_of_effects() {
     p.clip_mut(text).unwrap().anim(Param::Y).v = 0.25;
     let ids: Vec<Id> = p.tracks.iter().map(|t| t.clips[0].id).collect();
 
-    // the whole picture alone, then the small one and the text with the effect over a plain one
     let mut shots: Vec<(String, Project)> = vec![("nothing".into(), p.clone())];
     for k in EffectKind::all().filter(|k| only.as_ref().is_none_or(|o| o.split(' ').next() == Some(k.key))) {
         let mut a = p.clone();
@@ -838,7 +798,6 @@ fn sheet_of_effects() {
 fn colour_in_numbers() {
     let gpu = Gpu::headless().unwrap();
     let mut r = Renderer::new(gpu.clone());
-    // colours above, greys below
     let data: Vec<u8> = (0..256 * 64)
         .flat_map(|i| {
             let (x, y) = ((i % 256) as u8, i / 256);
@@ -856,11 +815,9 @@ fn colour_in_numbers() {
         r.effect_picture(std::slice::from_ref(&pic), 0, &c.effects_at(0.0), 0.0).data
     };
     let grey = |d: &[u8], x: usize| [0, 1, 2].map(|i| d[(48 * 256 + x) * 4 + i]);
-    // against the same way through the card with nothing mixed in, not every card lays a picture down to the last step
     let off = draw(&[]).iter().zip(draw(&[("mix", 0.0), ("exposure", 2.0)])).map(|(a, b)| a.abs_diff(b)).max().unwrap();
     assert!(off <= 1, "as it is when added it changes something: {off}");
 
-    // one stop more is twice the light
     let light = |v: u8| (v as f64 / 255.0).powf(2.4);
     let up = draw(&[("exposure", 1.0)]);
     for x in [60, 90, 120, 160, 190] {
@@ -872,17 +829,14 @@ fn colour_in_numbers() {
     let turned = draw(&[("negative", 1.0)]);
     assert!((0..256).all(|x| grey(&turned, x)[0].abs_diff(255 - x as u8) <= 2));
 
-    // warm is more red and less blue at the same brightness
     let [red, green, blue] = grey(&draw(&[("temperature", 0.5)]), 120).map(|v| v as i32);
     assert!(red > green + 8 && green > blue + 8, "{red} {green} {blue}");
     let l = 0.2126 * light(red as u8) + 0.7152 * light(green as u8) + 0.0722 * light(blue as u8);
     assert!((l / light(120) - 1.0).abs() < 0.05);
-    // both tones at once are the two colours themselves at the ends
     let two = draw(&[("tone_dark", 1.0), ("tone_light", 1.0)]);
     let ends = [(0, [13, 64, 77]), (255, [255, 191, 115])];
     assert!(ends.iter().all(|(x, want)| grey(&two, *x).iter().zip(want).all(|(a, b)| a.abs_diff(*b) <= 2)));
 
-    // no slider turns a gradient around, or tears it
     for key in ["contrast", "highlights", "shadows", "exposure", "fade", "tone_dark", "tone_light"] {
         for v in [-1.0, -0.5, 0.5, 1.0] {
             let d = draw(&[(key, v)]);
@@ -893,7 +847,6 @@ fn colour_in_numbers() {
         }
     }
 
-    // White letters on nothing: what only changes dark tones must not see their soft edges or the emptiness as dark.
     let mut p = Project::default();
     p.tracks[0].clips.push(Clip::new(1, Kind::Text(TextStyle { size: 300.0, ..Default::default() }), 0, 60));
     let mut shot = |p: &Project| {
@@ -928,7 +881,6 @@ fn a_title_stays_as_sharp_with_an_effect() {
         let before = shot(&p);
         let c = &mut p.tracks[0].clips[0];
         let slot = c.effect(id).unwrap().slot("contrast", 0).unwrap();
-        // white stays white
         c.anim_mut(slot).unwrap().v = 0.8;
         let off = shot(&p).iter().zip(&before).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
         assert!(off <= 2, "{words} at {size}: {off}");
@@ -991,10 +943,8 @@ fn cards_show_the_effect_and_leave_the_player_alone() {
         c.effects_at(0.0)
     };
     assert!(far(&r.effect_picture(std::slice::from_ref(&pic), 0, &with("mirror"), 0.0).data, &pic.data, 64, 1) > 10.0);
-    // and an echo shows what came before
     let dark = std::sync::Arc::new(crate::media::Frame { w: 64, h: 36, rgba: true, data: vec![0; 64 * 36 * 4] });
     assert!(far(&r.effect_picture(&[dark, pic.clone(), pic.clone()], 2, &with("echo"), 0.0).data, &pic.data, 64, 1) > 10.0);
-    // the shadow has a grey ground to fall on
     let s = r.effect_picture(std::slice::from_ref(&pic), 0, &with("shadow"), 0.0).data;
     assert_eq!(s[..3], [115; 3]);
     assert!(r.grab(false).read(&gpu).unwrap() == before);
@@ -1032,7 +982,6 @@ fn short_paces(f: &std::path::Path) -> Vec<(&'static str, Project, Id)> {
     for (name, p, id) in &mut all {
         (p.w, p.h) = (64, 36);
         p.media[0] = Media { id: 100, ..crate::media::probe(f).unwrap() };
-        // they use seconds 20 to 30, the film has three
         let c = p.clip_mut(*id).unwrap();
         c.src_in = 0.5;
         c.ramp.iter_mut().flat_map(|r| &mut r.points).for_each(|p| p.at = (p.at - 20.0) / 4.0 + 0.5);
@@ -1051,16 +1000,13 @@ fn frames_through_ramps_are_exact() {
     for (name, p, id) in short_paces(&f) {
         let c = p.clip(id).unwrap().clone();
         let mut r = Renderer::new(gpu.clone());
-        // as it is exported, and here and there
         for k in (0..c.len).chain([c.len / 2, 3, c.len - 1, c.len / 3]) {
             assert!(r.draw(&p, k, (64, 36), true));
             let px = r.grab(false).read(&gpu).unwrap();
             let n = middle(&px);
             let s = c.source_at(k as f64, p.fps) * 30.0;
-            // exactly between two frames either is right
             let right = [s, s + 0.06].iter().any(|s| n == count[(s.floor() as usize).min(99)]);
             assert!(right, "{name} reverse {} frame {k}: {n} instead of {s}", c.reverse);
-            // the Source panel goes to the same picture, `count` is what it shows
             let own = p.picture_at(&c, k).unwrap();
             assert!(n == count[own.min(99) as usize], "{name} reverse {} frame {k}: {n} is not picture {own}", c.reverse);
         }
@@ -1110,14 +1056,12 @@ fn scrubbing_a_ramp_shows_the_right_moment() {
             let mut r = Renderer::new(gpu.clone());
             r.pool.keep = 1 << 26;
             r.pool.use_proxies(&proxies(&p.media), false);
-            // near enough: a proxy is a little off in brightness, and flow lies between two frames
             let right = |r: &mut Renderer, k: i64| {
                 let v = middle(&r.grab(false).read(&gpu).unwrap());
                 let s = c.source_at(k as f64, p.fps) * 30.0 + 0.03;
                 let (a, b) = (count[(s as usize).min(99)], count[(s as usize + 1).min(99)]);
                 (a - 3.0..=if how == Between::Flow { b } else { a } + 3.0).contains(&v)
             };
-            // the mouse moves on every few milliseconds, there and back
             let mut last = 0;
             for k in (0..c.len).step_by(5).chain((0..c.len).rev().step_by(9)) {
                 let start = std::time::Instant::now();
@@ -1130,7 +1074,6 @@ fn scrubbing_a_ramp_shows_the_right_moment() {
                 }
                 last = k;
             }
-            // resting there, the real picture comes, the same as in an export
             let start = std::time::Instant::now();
             while !r.draw(&p, last, (64, 36), false) {
                 assert!(start.elapsed().as_secs() < 20, "{name} {how:?}: the real picture never came");
@@ -1177,7 +1120,6 @@ fn hills(x: f32, y: f32) -> f32 {
 #[test]
 fn flow_beats_blending() {
     let gpu = Gpu::headless().unwrap();
-    // a square with a pattern of its own moves over a background that moves the other way
     let scene = |t: f32| {
         drawn(640, 360, move |x, y| {
             let (u, v) = (x - 200.0 - 50.0 * t, y - 120.0 - 14.0 * t);
@@ -1195,12 +1137,10 @@ fn flow_beats_blending() {
         println!("at {x}: blend {blend:.2}, flow {flow:.2}");
         assert!(flow < blend * 0.35, "at {x}: flow is off by {flow}, blending by {blend}");
     }
-    // the same bars again and again: the short way is the likely one
     let bars = |t: f32| drawn(640, 360, move |x, _| [0.5 + 0.4 * ((x - 5.0 * t) * 0.2).sin(); 3]);
     let [blend, flow] = [Between::Blend, Between::Flow].map(|how| error(&halfway(&gpu, &bars(0.0), &bars(1.0), 0.5, how), &bars(0.5).data));
     // graphics drivers round differently, 0.46 to 0.54 were seen
     assert!(flow < blend * 0.6, "a pattern that repeats: {flow}, blending {blend}");
-    // a cut: one of both, whole
     let (a, b) = (scene(0.0), drawn(640, 360, |x, y| [0.9 - 0.3 * (y / 360.0), 0.1 + 0.1 * hills(y, x), 0.05]));
     for (x, want) in [(0.4, &a), (0.6, &b)] {
         assert!(error(&halfway(&gpu, &a, &b, x, Between::Flow), &want.data) < 0.01);
@@ -1226,7 +1166,6 @@ fn slow_motion_in_a_project() {
                 assert!(r.draw(&p, k, (64, 36), true));
                 let px = r.grab(false).read(&gpu).unwrap();
                 let s = c.source_at(k as f64, p.fps) * 30.0;
-                // one brightness moves by nothing, so flow comes out as the mix too
                 let i = (s + 0.03).floor();
                 let x = if how == Between::Repeat { 0.0 } else { (s - i).max(0.0) };
                 let want = count[i as usize] * (1.0 - x) + count[i as usize + 1] * x;
@@ -1258,11 +1197,9 @@ fn motion_blur() {
         p.clip_mut(id).unwrap().shutter = own;
         p
     };
-    // a layer that stands still
     let still = shot(&p, 30);
     assert!(shot(&with(&p, Some(360.0), 0.0), 30) == still);
 
-    // 64 pixels per frame to the right: half a frame of light is a ramp of 32 pixels on both sides
     let c = p.clip_mut(id).unwrap();
     c.anim(Param::Rotation).v = 0.0;
     c.anim(Param::X).keys = vec![Key { t: 25, v: -0.5, ease: Ease::Linear }, Key { t: 35, v: 0.5, ease: Ease::Linear }];
@@ -1276,10 +1213,8 @@ fn motion_blur() {
         let want = (0.5 - edge / 32.0).clamp(0.0, 1.0);
         assert!((b[x] - want).abs() < 0.05, "at {x}: {} instead of {want}", b[x]);
     }
-    // the project can ask for it, a clip can say no
     assert!(shot(&with(&p, None, 180.0), 30) == blurred);
     assert!(shot(&with(&p, Some(0.0), 180.0), 30) == sharp);
-    // and before it moves nothing changes
     assert!(shot(&with(&p, Some(180.0), 0.0), 10) == shot(&p, 10));
     crate::media::tests::clear(&d);
 }
@@ -1410,7 +1345,6 @@ fn transitions(part: usize) {
     let other = d.join("other.png");
     make(&["-f", "lavfi", "-i", "mandelbrot=s=1280x720:start_scale=0.01", "-frames:v", "1", "-pix_fmt", "rgb24"], &other);
     let next = put(&mut p, 0, &other, 60, 60, 0);
-    // texts that are clear around their letters
     let mut q = Project { magnetic: false, ..p.clone() };
     q.tracks[0].clips.clear();
     for (id, start, words) in [(back, 0, "Before"), (next, 60, "After")] {
@@ -1419,10 +1353,8 @@ fn transitions(part: usize) {
     }
     assert!(q.clip(text).is_none());
     let mut wrong = vec![];
-    // letters are thin, and every system has others: a small step moves much of them
     for (what, p, near) in [("a video", &p, 0.35), ("a text", &q, 0.85)] {
         let [old, new] = [30, 90].map(|f| shot(&mut r, p, f, small));
-        // fine detail comes out a little different at another size, also without a transition
         let own = [(30, &old), (90, &new)].map(|(f, s)| far(&shot(&mut r, p, f, big), s, 640, 3)).into_iter().fold(0.0, f32::max);
         for kind in TransKind::all().skip(part).step_by(2) {
             let key = kind.look.key;
@@ -1430,7 +1362,6 @@ fn transitions(part: usize) {
                 panic!("{key}: {e}");
             }
             let mut p = p.clone();
-            // so long that its first and last frames are as good as the clips alone
             p.clip_mut(next).unwrap().trans = Some(Trans { ease: Some(Ease::Linear), ..Trans::new(key, 100) });
             let all = far(&old, &new, 640, 1);
             let [first, last] = [(10, &old), (109, &new)].map(|(f, side)| far(&shot(&mut r, &p, f, small), side, 640, 1));
@@ -1439,7 +1370,6 @@ fn transitions(part: usize) {
             }
             assert!(shot(&mut r, &p, 9, small) == old && shot(&mut r, &p, 110, small) == new, "{key} is longer than it says");
             let there = shot(&mut r, &p, 45, small);
-            // holes can open next to a text
             assert!(far(&there, &old, 640, 1) > 0.05 * all || what == "a text", "{key} of {what} does nothing");
             assert!(shot(&mut Renderer::new(gpu.clone()), &p, 45, small) == there, "{key} is different every time");
             let apart = far(&shot(&mut r, &p, 45, big), &there, 640, 3);
@@ -1474,18 +1404,15 @@ fn effects_through_time() {
     for key in ["echo", "slit_scan"] {
         let mut p = p.clone();
         p.clip_mut(id).unwrap().add_effect(EffectKind::find(key).unwrap());
-        // one frame after the other like an export, which starts with an empty pool
         let mut r = Renderer::new(gpu.clone());
         let all: Vec<_> = (0..45).map(|f| shot(&mut r, &p, f, true)).collect();
         assert!(far(&all[40], &plain, 320, 1) > 0.5, "{key} does nothing");
         assert!(r.pool.streams.len() == 1, "{key} wants one decoder");
-        // jumping about, waiting or not
         let mut r = Renderer::new(gpu.clone());
         r.pool.keep = 64 << 20;
         for (f, wait) in [(40, true), (7, true), (41, false), (0, false), (22, true), (21, false)] {
             assert!(shot(&mut r, &p, f, wait) == all[f as usize], "{key} at {f} depends on what was shown before");
         }
-        // the second half of a clip goes on as if there was no cut
         p.split(id, 30);
         assert!(shot(&mut Renderer::new(gpu.clone()), &p, 33, true) == all[33], "{key} after a cut");
     }
@@ -1504,7 +1431,6 @@ fn time_slices_look_the_same_in_bands() {
     let c = p.clip_mut(id).unwrap();
     c.add_effect(EffectKind::find("slit_scan").unwrap());
     let slot = c.effects[0].slot("kind", 0).unwrap();
-    // whole, and one that is smaller than its canvas, turned and cropped
     for small in [false, true] {
         for kind in 0..6 {
             let c = p.clip_mut(id).unwrap();
@@ -1564,7 +1490,6 @@ fn adjustment_layers_fade_in_a_transition() {
             assert!(off < 0.5, "{key} at {f}: {off}");
         }
     }
-    // effects that have nothing to work on there leave the picture alone
     let bare = shot(&Project { tracks: p.tracks[..t].to_vec(), ..p.clone() }, 10);
     for key in ["echo", BACKDROP] {
         p.tracks[t].clips = vec![layer(900, 0, key)];
@@ -1610,8 +1535,8 @@ fn sheet_of_transitions() {
     }
 }
 
-/// How long a frame takes with every effect and transition, next to those that were there first. `cargo test speed_of_looks -- --ignored
-/// --nocapture`, with `ONLY="blur to_whip"` only these. Without a graphics card the numbers only say which one is slower than another.
+/// How long a frame takes with every effect and transition. `cargo test speed_of_looks -- --ignored --nocapture`, with
+/// `ONLY="blur to_whip"` only these. Without a graphics card the numbers only say which one is slower than another.
 #[test]
 #[ignore]
 fn speed_of_looks() {
@@ -1630,7 +1555,7 @@ fn speed_of_looks() {
                 start.elapsed().as_secs_f64() * 1000.0
             })
             .collect();
-        all.remove(0); // makes the shader
+        all.remove(0);
         all.into_iter().fold(f64::MAX, f64::min)
     };
     let plain = time(&p, 30);
@@ -1638,7 +1563,6 @@ fn speed_of_looks() {
     let mut rows: Vec<(f64, String)> = vec![];
     let only = std::env::var("ONLY").unwrap_or_default();
     let wanted = |key: &str| only.is_empty() || only.split(' ').any(|k| k == key);
-    // earlier pictures only cost something where they are other ones
     let film = d.join("film.mp4");
     make(&["-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=3", "-c:v", "libx264", "-qp", "12", "-pix_fmt", "yuv420p"], &film);
     let mut moving = Project { w: 1920, h: 1080, ..Default::default() };
@@ -1670,7 +1594,6 @@ fn a_smaller_canvas_keeps_the_decoders() {
     p.clip_mut(a).unwrap().add_effect(EffectKind::find("vignette").unwrap());
     let id = p.id();
     p.place_above(Clip::new(id, Kind::Text(TextStyle { text: "Smooth".into(), size: 200.0, ..Default::default() }), 0, 80));
-    // and the same in a compound clip, which has a canvas of its own
     let mut q = p.clone();
     q.make_compound(&p.tracks.iter().flat_map(|t| &t.clips).map(|c| c.id).collect()).unwrap();
     let gpu = Gpu::headless().unwrap();
@@ -1721,7 +1644,6 @@ fn a_thing_in_the_picture_takes_others_along() {
     p.place(TrackKind::Video, Clip::new(film, Kind::Media(50), 0, 100));
     p.place_above(Clip::new(text, Kind::Text(TextStyle::default()), 0, 100));
     p.place_above(Clip::new(pic, Kind::Media(51), 0, 100));
-    // the film is moved and turned itself
     let c = p.clip_mut(film).unwrap();
     (c.anim(Param::X).v, c.anim(Param::Scale).v, c.anim(Param::Rotation).v) = (0.05, 1.3, 20.0);
     p.clip_mut(text).unwrap().anim(Param::X).v = 0.2;
@@ -1737,29 +1659,24 @@ fn a_thing_in_the_picture_takes_others_along() {
     r.follow_thing(&mut p, text, Some(film), Some(91), 20);
     near(at(&mut r, &p, text, 20).at(0.5, 0.5), was, "nothing jumps when it begins");
     assert!(!p.clip(text).unwrap().follow.unwrap().turn);
-    // as far from it as then, in sizes of the thing
     let (then, now) = (spot_at(&mut r, &p, way(20.0), 20), spot_at(&mut r, &p, way(80.0), 80));
     let k = (0.05 + 80.0 * 0.0005) / (0.05 + 20.0 * 0.0005);
     near(at(&mut r, &p, text, 80).at(0.5, 0.5), [0, 1].map(|i| now[i] + (was[i] - then[i]) * k), "it goes along");
-    // without its size it keeps its distance in sizes of the thing, and is as large as ever
     let mut q = p.clone();
     q.clip_mut(text).unwrap().follow.as_mut().unwrap().size = false;
     let (large, small) = (at(&mut r, &p, text, 80), at(&mut r, &q, text, 80));
     near(small.at(0.5, 0.5), large.at(0.5, 0.5), "a text that does not grow");
     assert!((small.ax[0] / at(&mut r, &p, text, 20).ax[0] - 1.0).abs() < 1e-3);
-    // cuts in the film change nothing
     let whole = at(&mut r, &p, text, 80).at(0.5, 0.5);
     let mut q = p.clone();
     q.split(film, 50).unwrap();
     near(at(&mut r, &q, text, 80).at(0.5, 0.5), whole, "a cut");
-    // without the thing the text stays where one sees it
     let before = q.clone();
     q.media[0].traces.clear();
     r.orphans(&before, &mut q, 80);
     assert!(q.clip(text).unwrap().follow.is_none());
     near(at(&mut r, &q, text, 80).at(0.5, 0.5), whole, "the thing is gone");
 
-    // a surface takes along what lies on it, and carries a picture on its corners
     r.follow_thing(&mut p, pic, Some(film), Some(92), 10);
     let was = at(&mut r, &p, pic, 10).corners();
     p.clip_mut(pic).unwrap().follow.as_mut().unwrap().fill = true;
@@ -1769,7 +1686,6 @@ fn a_thing_in_the_picture_takes_others_along() {
             near(c, spot_at(&mut r, &p, lean(t).at[i], t), "a corner of the screen");
         }
     }
-    // what is cropped away does not count, and flipping turns it around on the screen
     p.clip_mut(pic).unwrap().anim(Param::CropL).v = 0.25;
     near(at(&mut r, &p, pic, 60).corners()[3], spot_at(&mut r, &p, lean(60).at[3], 60), "a cropped picture");
     p.clip_mut(pic).unwrap().follow.as_mut().unwrap().fill = false;
@@ -1787,7 +1703,6 @@ fn colours_come_through_a_texture_with_four_channels() {
     make(&["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-c:v", "libx264", "-qp", "4", "-pix_fmt", "yuv420p"], &f);
     let mut p = Project { w: 320, h: 180, magnetic: false, ..Default::default() };
     put(&mut p, 0, &f, 0, 30, 0);
-    // letters bring a map with two channels as well
     let id = p.id();
     let mut c = Clip::new(id, Kind::Text(TextStyle { text: "four".into(), ..Default::default() }), 0, 30);
     c.anim_in = vec![Motion::new(MotionKind::LettersGather, p.fps)];

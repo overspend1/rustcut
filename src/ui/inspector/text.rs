@@ -17,9 +17,7 @@ pub fn fits(_: &Track, c: &Clip, _: Option<&Media>) -> bool {
     matches!(c.kind, Kind::Text(_))
 }
 
-/// colours that are always there, white and black first
 const COLORS: [[u8; 4]; 5] = [[255; 4], [0, 0, 0, 255], [255, 222, 60, 255], [208, 48, 44, 255], [70, 150, 230, 255]];
-/// how many of the last ones are remembered
 const RECENT: usize = 4;
 
 pub fn show(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
@@ -126,7 +124,6 @@ fn around(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     }
 }
 
-/// with which letters it is written
 fn letters(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     ready(ed, ui, sel);
 
@@ -200,7 +197,6 @@ fn style(ed: &mut Editor, sel: &Sel, mut f: impl FnMut(&mut TextStyle)) {
 }
 
 fn words(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
-    // one word too much here and a whole film would say the same
     if sel.ids.len() > 1 && ed.p.tracks.iter().any(|t| t.captions && t.clips.iter().any(|c| sel.ids.contains(&c.id))) {
         ui.weak(t!("Their words are in the list of captions."));
         return;
@@ -226,7 +222,7 @@ fn words(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     }
 }
 
-/// Flat on the canvas or in 3D, and the looks there are for that. A click gives one to the words that are there.
+/// Flat on the canvas or in 3D, with the looks for each. A click gives one to the words that are there.
 fn ready(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     group(ui, "Style", false);
     let (deep, mixed) = sel.same(|c| c.space.is_some());
@@ -273,7 +269,6 @@ fn tiles(ui: &mut Ui, names: &[&str], is: Option<usize>, draw: &mut dyn FnMut(&m
     (over, hit)
 }
 
-/// The ones of the library.
 fn flats(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     let (all, pictures) = (styles(), pictures(ed, ui));
     let bare = |s: &TextStyle| TextStyle { text: String::new(), font: String::new(), say: None, ..s.clone() };
@@ -325,7 +320,6 @@ const THIN: &str = "Thin";
 
 const WHOLE: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
-/// bold and italic, then where the lines stand
 fn shape(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     let row = Row::new(ui, " ");
     let (ui, mut rest) = (&row.ui, row.all());
@@ -352,7 +346,6 @@ fn shape(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     }
 }
 
-/// Usual colours, the last ones that were made, and a field to make one.
 fn swatches(ed: &mut Editor, ui: &mut Ui, sel: &Sel, slot: Slot) {
     let (now, mixed) = row::colour(ed, sel, slot);
     let id = egui::Id::unique("recent colours");
@@ -368,7 +361,6 @@ fn swatches(ed: &mut Editor, ui: &mut Ui, sel: &Sel, slot: Slot) {
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *c == now, &name));
         let [red, green, blue, a] = *c;
         ui.painter().rect_filled(rect, theme::ROUND, Color32::from_rgba_unmultiplied(red, green, blue, a));
-        // black would be a hole in the panel
         ring(ui.painter(), if *c == now && !mixed { rect.expand(1.0) } else { rect }, *c == now && !mixed);
         if r.clicked() {
             hit = Some(*c);
@@ -379,7 +371,6 @@ fn swatches(ed: &mut Editor, ui: &mut Ui, sel: &Sel, slot: Slot) {
     if let Some(c) = color(ui, own, now) {
         hit = Some(c);
     }
-    // on black and on white
     let dark = now[0] as u32 * 3 + now[1] as u32 * 6 + now[2] as u32 > 1300;
     icons::paint(ui.painter(), own.center(), icons::PLUS, 14.0, if dark { theme::BACK } else { theme::TEXT }, false);
     ui.interact(own, ui.scope_id().with("own"), Sense::HOVER).on_hover_text(t!("Any other colour"));
@@ -422,7 +413,6 @@ fn font(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     }
     Popup::menu(&button).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_width(area.width().max(240.0));
-        // menus take the air out of everything in them
         ui.spacing_mut().button_padding = vec2(8.0, 4.0);
         let mut word: String = ui.data(|d| d.get_temp(find)).unwrap_or_default();
         let r = ui.add(TextEdit::singleline(&mut word).hint_text(t!("Search fonts")).desired_width(f32::INFINITY));

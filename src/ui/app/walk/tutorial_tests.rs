@@ -35,7 +35,6 @@ impl Walk {
         say.at = at;
         place(&self.app.ed, &say).unwrap()
     }
-    /// Said aloud, to do the same with tools/shot.sh: `cargo test a_new_person -- --nocapture`.
     fn press(&mut self, at: Pos2) {
         println!("click {:.0} {:.0}, {}", at.x, at.y, self.place);
         self.click_at(at, PointerButton::Primary);
@@ -245,7 +244,6 @@ fn a_new_person_goes_through_the_tutorial() {
     }
 }
 
-/// Every short lesson, done with the mouse.
 #[test]
 fn a_person_goes_through_the_lessons() {
     let languages = ["en", "ru"];
@@ -294,7 +292,6 @@ fn lessons(language: &str, size: egui::Vec2) {
     assert!(language != "ru" || w.english.keys().all(|t| !ours(t)), "{:?}", w.english);
 }
 
-/// The line above "Find the beat" opens a window and hears the beat too. It does not stay in the way.
 #[test]
 fn the_line_beside_the_right_one() {
     let mut w = begin(NEW[0], "en");

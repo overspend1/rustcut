@@ -248,7 +248,7 @@ fn song(ed: &mut Editor, ui: &mut Ui, p: &Project, c: &Clip) {
     });
 }
 
-/// The fonts these texts want and this computer does not have. Looking for them takes a while, so only once for each list.
+/// The fonts these texts want and this computer does not have. Looking takes a while, so it is cached per list.
 fn lost_fonts(ed: &Editor, ui: &Ui, texts: &[&Clip]) -> Arc<Vec<String>> {
     let fonts = texts.iter().filter_map(|c| if let Kind::Text(s) = &c.kind { Some(s.font.clone()) } else { None });
     let wanted: BTreeSet<String> = fonts.filter(|f| !f.is_empty() && f != EMOJI).collect();
@@ -283,7 +283,7 @@ fn text(ed: &mut Editor, ui: &mut Ui, c: &Clip) {
 
 const CROP: [Param; 4] = [Param::CropL, Param::CropT, Param::CropR, Param::CropB];
 
-/// Which part of a clip is seen: of its picture, when that has another shape than its place, and of its time. Both are pulled.
+/// Which part of a clip is seen, of its picture and of its time. Both are pulled.
 fn part(ed: &mut Editor, ui: &mut Ui, p: &Project, c: &Clip, m: &Media) {
     let crop = CROP.map(|e| c.get(e, 0.0));
     let still = CROP.iter().all(|e| c.params.get(e).is_none_or(|a| a.keys.is_empty()));

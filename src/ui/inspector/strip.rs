@@ -46,7 +46,6 @@ pub fn picture(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     length(ed, ui, field(right), sel, false);
 }
 
-/// How long a fade is, as a number.
 pub fn length(ed: &mut Editor, ui: &mut Ui, rect: Rect, sel: &Sel, start: bool) {
     let fps = sel.p.fps;
     let longest = fps.secs(sel.clips().map(|c| c.len).max().unwrap_or(1));
@@ -124,7 +123,6 @@ pub fn sound(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
     } else if let (true, Some((held, from)), Some(to)) = (r.dragged(), held, r.interact_pointer_pos()) {
         let to_value = |v: f32| {
             let at = y(v) + to.y - from;
-            // 100% is easy to find again
             let one = (at - y(1.0)).abs() < 4.0 && !ui.input(|i| i.modifiers.shift);
             if one { 1.0 } else { Level::at_share(Param::Volume, (inner.bottom() - at) / inner.height()) }
         };
