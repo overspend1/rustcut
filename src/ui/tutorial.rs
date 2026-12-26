@@ -454,6 +454,7 @@ impl Editor {
         (tour.step, tour.seen, tour.title, tour.say, tour.leaving) = (step, false, None, None, false);
         self.commit();
         self.sel.clear();
+        self.close_fit();
         (self.blade, self.cropping, self.draw.tool) = (false, false, None);
         match self.tutorial.tour.as_ref().and_then(|t| t.now_step()) {
             Some(step) => self.enter_step(step, title, balloon),
