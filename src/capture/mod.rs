@@ -14,6 +14,7 @@ use crate::audio::{COMPUTER, Player, Recording, Tape, finished, free_names, list
 use crate::checkup::{Line, State as Good};
 use crate::export::{Awake, Format, pixels, rate_args, working};
 use crate::lock::Mutex;
+pub use crate::media::free_space;
 use crate::media::{ffmpeg, input, open, probe};
 pub use crate::model::Role;
 use crate::model::*;
@@ -372,29 +373,4 @@ pub fn check(dir: &Path) -> Vec<Line> {
     };
     all.push(Line { what: t!("The sound of the computer").into(), state, result, said: String::new() });
     all
-}
-
-/// bytes that are free where this folder is, or will be
-pub fn free_space(dir: &Path) -> Option<u64> {
-    let dir = dir.ancestors().find(|d| d.is_dir())?;
-    #[cfg(windows)]
-    {
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GetDiskFreeSpaceExW(dir: *const u16, free: *mut u64, all: *mut u64, empty: *mut u64) -> i32;
-        }
-        let name: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dir.as_os_str()).chain([0]).collect();
-        let mut free = 0;
-        let ok = unsafe { GetDiskFreeSpaceExW(name.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
-        (ok != 0).then_some(free)
-    }
-    #[cfg(not(windows))]
-    {
-        let out = std::process::Command::new("df").arg("-Pk").arg(dir).stderr(std::process::Stdio::null()).output().ok()?;
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        // from the back, the name of a disk can have spaces
-        let words: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
-        let used = words.iter().position(|w| w.ends_with('%'))?;
-        words.get(used.checked_sub(1)?)?.parse::<u64>().ok().map(|k| k * 1024)
-    }
 }

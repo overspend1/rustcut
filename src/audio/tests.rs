@@ -900,7 +900,7 @@ fn the_same_sound_decoded_twice_at_a_time() {
         let jobs: Vec<_> = (0..4).map(|_| x.spawn(one)).collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    let want: Vec<[i16; 2]> = (0..20 * SR).map(|i| [((0.3 * (i as f32 * 0.05).sin()) * 32767.0).round() as i16; 2]).collect();
+    let want: Vec<Frame> = (0..20 * SR).map(|i| [((0.3 * (i as f32 * 0.05).sin()) * 32767.0).round() / 32768.0; 2]).collect();
     for got in all {
         let got = got.expect("every one gets the sound");
         assert!(got == want, "{} samples instead of {}, or others", got.len(), want.len());

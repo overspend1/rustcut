@@ -184,7 +184,7 @@ impl<'a> Source<'a> {
                 let o = &mut out[(j - at) as usize * n..][..n];
                 if x.c.pitch() == Pitch::Plain {
                     if let Some(v) = self.sound.moment(x.source(j)) {
-                        o.iter_mut().zip(v).for_each(|(o, v)| *o = *v as f32);
+                        o.iter_mut().zip(v).for_each(|(o, v)| *o = *v);
                     }
                     continue;
                 }
@@ -301,7 +301,7 @@ impl ClipChains {
             let n = source.sound.channels;
             let line = source.line(&mut voice.0, &pieces, at, pieces[0].early, way);
             for x in &pieces {
-                let level = if x.c.gain == 0.0 { 1.0 } else { from_db(x.c.gain) } * pcm.gain / 32768.0;
+                let level = if x.c.gain == 0.0 { 1.0 } else { from_db(x.c.gain) };
                 if source.plain() {
                     let out = &mut out[0];
                     x.each(at, |j, g| {
@@ -386,7 +386,7 @@ impl ClipChains {
             let n = source.sound.channels;
             let line = source.line(&mut voice.0, &pieces, from, start, way);
             for (x, piece) in pieces.iter().enumerate() {
-                let level = if piece.c.gain == 0.0 { 1.0 } else { from_db(piece.c.gain) } * pcm.gain / 32768.0;
+                let level = if piece.c.gain == 0.0 { 1.0 } else { from_db(piece.c.gain) };
                 for j in if x == 0 { start } else { piece.from }.max(from)..piece.last.min(from + STEP) {
                     let i = (j - from) as usize;
                     if source.plain() {

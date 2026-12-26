@@ -16,6 +16,8 @@ use std::time::{Duration, SystemTime};
 pub struct Inside {
     /// where the file begins, for its sound
     pub start: f64,
+    /// seconds, 0 when the file does not say
+    pub dur: f64,
     /// Where its pictures begin. Encoders let the sound start a few milliseconds before the picture, that is
     /// evened out: this is whole frames away from the first picture, and at most half a frame from `start`.
     pub video: f64,
@@ -85,7 +87,8 @@ pub(super) fn note(path: &Path, j: &Value) -> Inside {
     let v = j["streams"].as_array().and_then(|s| s.iter().find(|s| is_video(s)));
     // a busy computer may have had no room for ffprobe, the next one who asks tries again
     let mut sure = j["format"].is_object();
-    let mut t = Inside { start, video: start, early: 0.0, hlg: false, grid: None, kind: 0 };
+    let dur = number(&j["format"]["duration"]).unwrap_or(0.0);
+    let mut t = Inside { start, dur, video: start, early: 0.0, hlg: false, grid: None, kind: 0 };
     if let Some(v) = v {
         if is_heif(j) {
             let groups = ask(path, &["-show_stream_groups"]).map(|r| r.0).unwrap_or_default();

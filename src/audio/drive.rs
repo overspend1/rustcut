@@ -23,7 +23,7 @@ fn edge(b: usize) -> f32 {
     Tones::LOWEST * (Tones::HIGHEST / Tones::LOWEST).powf(b as f32 / BANDS as f32)
 }
 
-pub(super) fn bands(s: &[[i16; 2]], done: &AtomicUsize) -> Bands {
+pub(super) fn bands(s: &[Frame], done: &AtomicUsize) -> Bands {
     let bin = SR as f32 / SIZE as f32;
     let edges: Vec<f32> = (0..=BANDS).map(|b| edge(b) / bin).collect();
     each(s.len().div_ceil(HOP as usize), SIZE, |l, i| {
@@ -140,7 +140,7 @@ impl Bank {
                     Some(pcm) => {
                         let t = t - c.start as f64;
                         let high = if c.pitch() == Pitch::Along { c.rate(t, p.fps).abs().clamp(0.01, 100.0) } else { 1.0 };
-                        out.push((pcm.clone(), c.sample_at(t, p.fps), gain * pcm.gain, high as f32))
+                        out.push((pcm.clone(), c.sample_at(t, p.fps), gain, high as f32))
                     }
                     None if self.error(m, Heard::by(c)).is_some() => {}
                     None => return Err(Wait),

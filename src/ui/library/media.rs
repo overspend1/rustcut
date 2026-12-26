@@ -345,7 +345,7 @@ fn wave(ed: &Editor, paint: &Painter, rect: Rect, m: &Media) {
             Some(pcm) => {
                 let (a, b) = (i * pcm.peaks.len() / n, (i + 1) * pcm.peaks.len() / n);
                 // a few samples of each part are enough at this size
-                pcm.peaks[a..b].iter().step_by(((b - a) / 32).max(1)).max().map_or(0.0, |v| *v as f32 / 255.0)
+                pcm.peaks[a..b].iter().step_by(((b - a) / 32).max(1)).fold(0f32, |a, v| a.max(*v)).min(1.0)
             }
             // a flat line says sound without making up a waveform
             None => 0.0,

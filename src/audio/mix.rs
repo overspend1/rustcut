@@ -409,8 +409,8 @@ impl Mixer {
             let ends = [at, at + p.fps.f64() * CHUNK as f64 / SR as f64].map(|t| c.sample_at(t, p.fps).max(0) as usize);
             let (from, to) = (ends[0].min(ends[1]), ends[0].max(ends[1]) + 1);
             let all = pcm.samples();
-            let top = all[from.min(all.len())..to.min(all.len())].iter().flatten().map(|v| v.unsigned_abs()).max().unwrap_or(0);
-            if top as f32 / 32768.0 * pcm.gain * gain > HEARD {
+            let top = all[from.min(all.len())..to.min(all.len())].iter().flatten().fold(0f32, |a, v| a.max(v.abs()));
+            if top * gain > HEARD {
                 out = Some(true);
             }
         }

@@ -80,8 +80,8 @@ fn a_compound_clip_sounds_like_its_clips() {
     (c.reverse, c.tape) = (false, true);
     back.p.set_speed(id, 2.0);
     let fast = back.mix(0, n / 2, 1000);
-    let slow = tone(&before.iter().map(|v| v.map(|x| (x * 32768.0) as i16)).collect::<Vec<_>>()[20_000..40_000], 440.0);
-    let up = tone(&fast.iter().map(|v| v.map(|x| (x * 32768.0) as i16)).collect::<Vec<_>>()[10_000..20_000], 880.0);
+    let slow = tone(&before[20_000..40_000], 440.0);
+    let up = tone(&fast[10_000..20_000], 880.0);
     near(up, slow, 0.02);
 }
 
@@ -228,7 +228,7 @@ fn music_at(s: &Studio) -> [f32; 3] {
     let out = s.mix(0, 4 * SR as usize, 512);
     [0.5f32, 2.2, 3.7].map(|at| {
         let from = (at * SR as f32) as usize;
-        let part: Vec<[i16; 2]> = out[from..from + 9600].iter().map(|v| v.map(|x| (x * 32768.0) as i16)).collect();
+        let part = out[from..from + 9600].to_vec();
         to_db(tone(&part, 2000.0) / 0.2)
     })
 }
@@ -303,7 +303,7 @@ fn the_fader_of_one_track_is_not_for_the_others() {
         // from the start, or an echo would not know what came before
         let out = s.mix(0, 2 * SR as usize, 1000);
         [0, 1].map(|side| {
-            let part: Vec<[i16; 2]> = out[SR as usize..].iter().map(|v| [(v[side] * 32768.0) as i16; 2]).collect();
+            let part: Vec<Frame> = out[SR as usize..].iter().map(|v| [v[side]; 2]).collect();
             [300.0, 2000.0].map(|f| tone(&part, f))
         })
     };

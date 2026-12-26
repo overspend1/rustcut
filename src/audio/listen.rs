@@ -155,7 +155,7 @@ impl Bank {
                         continue;
                     };
                     let own = if matches!(what, Hear::Clip(_)) { 1.0 } else { volume * c.get(Param::Volume, t) * c.fade(t) };
-                    let gain = (own * pcm.gain).powi(2);
+                    let gain = own.powi(2);
                     // on a tape that runs faster every tone moves up some bands
                     let high = if c.pitch() == Pitch::Along { c.rate(t, p.fps).abs().clamp(0.01, 100.0) as f32 } else { 1.0 };
                     match (high.ln() / (Tones::HIGHEST / Tones::LOWEST).ln() * BANDS as f32).round() as i32 {
