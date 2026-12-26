@@ -64,6 +64,8 @@ pub struct Settings {
     /// moving the playhead by hand plays what is there
     pub scrub_sound: bool,
     pub cache_gb: u64,
+    /// Parent of rustcut's cache, empty for the system default.
+    pub cache_folder: PathBuf,
     pub undo_steps: usize,
     /// a click on a card of the library adds it, otherwise it only selects and a double click adds
     pub one_click: bool,
@@ -129,6 +131,7 @@ impl Default for Settings {
             smooth: true,
             scrub_sound: true,
             cache_gb: 20,
+            cache_folder: PathBuf::new(),
             undo_steps: 200,
             one_click: true,
             drop_empty_tracks: true,
@@ -190,6 +193,7 @@ impl Settings {
         }
         s.was = Was::now(&s);
         s.computers.iter().for_each(|c| crate::model::away::allow(c));
+        crate::media::start_cache(&s.cache_folder);
         s
     }
     /// what this window has changed, see shared.rs

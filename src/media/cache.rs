@@ -1,10 +1,96 @@
 use crate::lock::Mutex;
+use std::fs;
+use std::io::{ErrorKind, Result, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant, SystemTime};
 
+// Open files and queued cleanups must use the same folder for the whole session.
+static CUSTOM: OnceLock<Option<PathBuf>> = OnceLock::new();
+const FOLDER: &str = "rustcut-cache";
+const OWNER: &[u8] = b"rustcut cache\n";
+
+pub fn start_cache(parent: &Path) {
+    CUSTOM.get_or_init(|| prepare_cache(parent, false).ok());
+}
+
 pub fn cache_dir() -> PathBuf {
-    our_dir("LOCALAPPDATA", "Library/Caches", ("XDG_CACHE_HOME", ".cache"))
+    CUSTOM.get().cloned().flatten().unwrap_or_else(|| cache_at(Path::new("")))
+}
+
+pub fn cache_at(parent: &Path) -> PathBuf {
+    if parent.as_os_str().is_empty() {
+        our_dir("LOCALAPPDATA", "Library/Caches", ("XDG_CACHE_HOME", ".cache"))
+    } else {
+        parent.join(FOLDER)
+    }
+}
+
+fn plain(path: &Path) -> Result<fs::Metadata> {
+    let m = path.symlink_metadata()?;
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x400 != 0 {
+        return Err(ErrorKind::InvalidInput.into()); // includes directory junctions
+    }
+    if m.is_symlink() { Err(ErrorKind::InvalidInput.into()) } else { Ok(m) }
+}
+
+fn owned(dir: &Path) -> bool {
+    let mark = dir.join(".rustcut");
+    plain(dir).is_ok_and(|m| m.is_dir())
+        && plain(&mark).is_ok_and(|m| m.is_file() && m.len() == OWNER.len() as u64)
+        && fs::read(mark).is_ok_and(|bytes| bytes == OWNER)
+}
+
+/// A removable disk or a folder on it may have changed since startup.
+pub fn cache_subdir(dir: &Path) -> Result<&Path> {
+    if dir.parent().is_some_and(|root| root.ends_with(FOLDER) && !owned(root)) {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    if let Err(e) = fs::create_dir(dir)
+        && e.kind() != ErrorKind::AlreadyExists
+    {
+        return Err(e);
+    }
+    if !plain(dir)?.is_dir() {
+        return Err(ErrorKind::NotADirectory.into());
+    }
+    for entry in fs::read_dir(dir)? {
+        let m = plain(&entry?.path())?;
+        if !m.is_file() && !m.is_dir() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+    }
+    Ok(dir)
+}
+
+/// Only claim a new folder when the user chooses it, never on a missing drive at startup.
+pub fn prepare_cache(parent: &Path, create: bool) -> Result<PathBuf> {
+    if !parent.is_absolute() || parent.to_str().is_none() || !plain(parent)?.is_dir() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let dir = cache_at(parent);
+    if create && !dir.try_exists()? {
+        fs::create_dir(&dir)?;
+        fs::File::create_new(dir.join(".rustcut"))?.write_all(OWNER)?;
+    }
+    if !owned(&dir) {
+        return Err(ErrorKind::AlreadyExists.into());
+    }
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            continue;
+        }
+        if !matches!(entry.file_name().to_str(), Some("projects" | "templates")) || !plain(&entry.path())?.is_dir() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+    }
+    let probe = dir.join(format!(".write-{}", std::process::id()));
+    fs::File::create_new(&probe)?;
+    fs::remove_file(probe)?;
+    Ok(dir)
 }
 
 /// Where a system wants a program to keep things: Windows says it in a variable, a Mac has a fixed place in the home
@@ -24,12 +110,19 @@ pub fn our_dir(windows: &str, mac: &str, linux: (&str, &str)) -> PathBuf {
 }
 
 fn cached(dir: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
+    // A removable disk may have been replaced since startup.
+    if dir.ends_with(FOLDER) && !owned(dir) {
+        return vec![];
+    }
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
     files
         .filter(|e| {
             e.path().extension().is_some_and(|x| ["sound", "pcm", "proxy", "steady", "people", "heard", "part"].iter().any(|k| x == *k))
         })
-        .filter_map(|e| e.metadata().ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path())))
+        .filter_map(|e| {
+            let m = e.metadata().ok().filter(|m| m.is_file())?;
+            Some((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path()))
+        })
         .collect()
 }
 
@@ -107,7 +200,7 @@ const OLD: Duration = Duration::from_secs(2 * 86400);
 fn drop_unused(path: &Path) -> bool {
     let free = std::fs::File::open(path).is_ok_and(|f| f.try_lock().is_ok());
     let gone = free && std::fs::remove_file(path).is_ok();
-    if gone {
+    if gone && path.extension().is_some_and(|x| x == "pcm") && plain(&path.with_extension("gain")).is_ok_and(|m| m.is_file()) {
         let _ = std::fs::remove_file(path.with_extension("gain"));
     }
     gone
@@ -137,6 +230,60 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         let used = words.iter().position(|w| w.ends_with('%'))?;
         words.get(used.checked_sub(1)?)?.parse::<u64>().ok().map(|k| k * 1024)
     }
+}
+
+#[test]
+fn custom_cache_stays_inside_its_own_folder() {
+    let d = crate::media::tests::dir("custom-cache");
+    let parent = d.join("Видео");
+    assert!(prepare_cache(&parent, false).is_err() && !parent.exists());
+    fs::create_dir(&parent).unwrap();
+    let unrelated = parent.join("recording.sound");
+    fs::write(&unrelated, b"keep").unwrap();
+    let dir = prepare_cache(&parent, true).unwrap();
+    assert_eq!(dir, parent.join("rustcut-cache"));
+    fs::write(dir.join("a.sound"), [0; 20]).unwrap();
+    fs::write(dir.join("b.proxy"), [0; 10]).unwrap();
+    fs::write(dir.join("b.gain"), b"keep").unwrap();
+    fs::write(dir.join("c.part"), [0; 5]).unwrap();
+    let used = fs::File::open(dir.join("a.sound")).unwrap();
+    used.try_lock_shared().unwrap();
+    let again = prepare_cache(&parent, false).unwrap();
+    assert_eq!(cached(&again).iter().map(|f| f.1).sum::<u64>(), 35);
+    clean(&again, 0);
+    assert!(!dir.join("b.proxy").exists() && dir.join("a.sound").exists() && dir.join("c.part").exists());
+    assert_eq!(fs::read(dir.join("b.gain")).unwrap(), b"keep");
+    assert_eq!(fs::read(unrelated).unwrap(), b"keep");
+    drop(used);
+    crate::media::tests::clear(&d);
+}
+
+#[test]
+fn another_folder_is_not_a_cache() {
+    let d = crate::media::tests::dir("unowned");
+    let dir = cache_at(&d);
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("my.pcm"), b"keep").unwrap();
+    assert!(prepare_cache(&d, true).is_err() && prepare_cache(&d, false).is_err());
+    assert!(!dir.join(".rustcut").exists());
+    clean(&dir, 0);
+    assert_eq!(fs::read(dir.join("my.pcm")).unwrap(), b"keep");
+    assert!(cache_subdir(&dir.join("templates")).is_err() && !dir.join("templates").exists());
+    #[cfg(unix)]
+    {
+        let parent = d.join("links");
+        fs::create_dir(&parent).unwrap();
+        fs::write(dir.join(".rustcut"), OWNER).unwrap();
+        std::os::unix::fs::symlink(&dir, cache_at(&parent)).unwrap();
+        assert!(prepare_cache(&parent, true).is_err());
+        std::os::unix::fs::symlink(&parent, dir.join("projects")).unwrap();
+        assert!(prepare_cache(&d, false).is_err());
+        assert!(cache_subdir(&dir.join("projects")).is_err());
+        std::os::unix::fs::symlink(dir.join("my.pcm"), d.join("link.proxy")).unwrap();
+        clean(&d, 0);
+        assert!(d.join("link.proxy").is_symlink());
+    }
+    crate::media::tests::clear(&d);
 }
 
 #[test]
