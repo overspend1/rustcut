@@ -58,14 +58,15 @@ pub fn plain(e: &std::io::Error) -> String {
     }
 }
 
-/// Reads a project. JSON has no word for a number that is none, it says null then: such a one becomes 0.
+/// Reads a project. JSON has no word for a number that is none, it says null then: such a one becomes 0. Every one of them
+/// means reading the whole text again, so there may be fewer in a long file.
 fn numbers(text: &str) -> serde_json::Result<Project> {
     let mut e = match serde_json::from_str(text) {
         Ok(p) => return Ok(p),
         Err(e) => e,
     };
     let mut text = text.to_string();
-    for _ in 0..1000 {
+    for _ in 0..(500_000_000 / text.len().max(1)).clamp(10, 1000) {
         // the error stands right behind the word
         let line: usize = text.split_inclusive('\n').take(e.line().saturating_sub(1)).map(str::len).sum();
         let at = (line + e.column()).saturating_sub(4);
