@@ -116,7 +116,7 @@ const RUN: usize = 24;
 fn pictures(s: &Spec, at: f64, card: bool, until: Instant) -> Vec<Vec<u8>> {
     let some = Spec { src_in: at, speed: 1.0, reverse: None, hold: false, w: SMALL.0, h: SMALL.1, ..s.clone() };
     let left = until.saturating_duration_since(Instant::now());
-    let data = within(gentle(some.command(0, Some(RUN), card)), left).map(|o| o.stdout).unwrap_or_default();
+    let data = within(gentle(some.command(0, Some(RUN), card, false)), left).map(|o| o.stdout).unwrap_or_default();
     data.chunks_exact(some.frame_bytes()).map(|p| p.to_vec()).collect()
 }
 
