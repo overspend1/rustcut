@@ -44,7 +44,7 @@ MESSAGE = set("Err ok_or ok_or_else map_err format argument".split())
 
 # What is no text although it looks like one.
 NO_TEXT = re.compile(
-    r"""^-[a-z]|^[a-z]+(_[a-z]+)+$|\\|=|^WEBVTT|^Arial$|:0$|^(core|iso) media|^(\{[^}]*\}|[\W\d_])*$|^(Ctrl|Alt|Shift|Super)\+|^(look|lut|saved|effect|open-)\s?\{|\.(rustcut|png|cube|lock|json|mp4|wav)$|^(https?|socks5):|^DOMAIN_|^\w+\([^)]*[,*)][^)]*\)$|^value \+ |^"\w+"$|^(Wipe|Push)[A-Z]|^\[Script|^ mp4 m4v|^TITLE "|^/select|^[A-Z0-9_]+$(?<!OK)(?<!TITLE)|^#|^\{[a-z]*\}_|^\\u|:\?\}"""
+    r"""^-[a-z]|^[a-z]+(_[a-z]+)+$|\\|=|^WEBVTT|^Arial$|:0$|^(core|iso) media|^(\{[^}]*\}|[^\w{]|[\d_])*(\{([^\w}]|[\d_])*)?$|^(Ctrl|Alt|Shift|Super)\+|^(look|lut|saved|effect|open-)\s?\{|\.(rustcut|png|cube|lock|json|mp4|wav)$|^(https?|socks5):|^DOMAIN_|^\w+\([^)]*[,*)][^)]*\)$|^value \+ |^"\w+"$|^(Wipe|Push)[A-Z]|^\[Script|^ mp4 m4v|^TITLE "|^/select|^[A-Z0-9_]+$(?<!OK)(?<!TITLE)|^#|^\{[a-z]*\}_|^\\u|:\?\}"""
 )
 
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|b?r(#*)".*?"\1|b?"(?:\\.|[^"\\])*"|\'(?:\\[^\n]*?|[^\'\\\n])\'', re.S)
