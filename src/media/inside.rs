@@ -14,9 +14,9 @@ use std::time::{Duration, SystemTime};
 /// itself, but gets it wrong after a seek in transport streams, so it is told to leave it alone.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Inside {
-    /// where the file begins, for its sound
+    /// where the file begins, seeking counts from there
     pub start: f64,
-    /// Where its pictures begin. Encoders let the sound start a few milliseconds before the picture, that is
+    /// Our 0, for picture and sound. Encoders let the sound start a few milliseconds before the picture, that is
     /// evened out: this is whole frames away from the first picture, and at most half a frame from `start`.
     pub video: f64,
     /// seconds to seek further back, for files without a list of their key frames

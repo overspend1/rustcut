@@ -24,6 +24,8 @@ const COLOURS: [[u8; 3]; 5] = [[200, 100, 50], [60, 150, 70], [50, 70, 160], [18
 const NEAR: u8 = 5;
 /// the same, stored once more by an export
 const TWICE: u8 = 7;
+/// how loud the right side is next to the left
+const RIGHT: f32 = 0.5;
 /// seconds, how exactly 40 ms of a tone say where they are after AAC
 const HEARD: f64 = 0.004;
 /// pieces of another speed may lie 600 samples beside their place, REACH in stretch.rs
@@ -122,7 +124,7 @@ fn film(d: &Path, r: &Recipe) -> Film {
         .flat_map(|i| {
             let t = i as f64 / r.hz as f64;
             let v = level(t) * (std::f64::consts::TAU * (400.0 * t + 250.0 * t * t)).sin();
-            std::iter::repeat_n(v as f32, r.channels)
+            [v as f32, RIGHT * v as f32].into_iter().take(r.channels)
         })
         .collect();
     std::fs::write(&tone, bytemuck::cast_slice(&sound)).unwrap();
@@ -343,14 +345,21 @@ impl Desk {
         }
     }
 
-    fn sound(&mut self, what: &str, film: &Film, case: &Case, all: &[f32]) {
+    fn sound(&mut self, what: &str, film: &Film, case: &Case, all: &[[f32; 2]]) {
         for t in case.listens() {
             let edge = film.sound.is_some_and(|s| case.heard(t).is_some_and(|h| [s.1, s.2].iter().any(|e| (h - e).abs() < 0.1)));
             if edge {
                 continue;
             }
             let at = (t * SR as f64) as usize;
-            let got = all.get(at - 960..at + 960).and_then(|v| hear(v, SR as f64));
+            let part = |side: usize| all.get(at - 960..at + 960).map(|v| v.iter().map(|v| v[side]).collect::<Vec<_>>());
+            let [got, right] = [0, 1].map(|side| part(side).and_then(|v| hear(&v, SR as f64)));
+            let share = if film.m.sounds[0].channels == 1 { 1.0 } else { RIGHT as f64 };
+            if let (Some(l), Some(r)) = (got, right)
+                && (r.1 / l.1 - share).abs() > 0.05
+            {
+                self.bad.push(format!("{}, {what}, second {t:.3}: the right side is {:.2} instead of {share}", case.name, r.1 / l.1));
+            }
             let want = case.heard(t).and_then(|s| film.tone(s));
             let speed = case.pieces.iter().map(|c| c.speed.abs()).fold(1.0, f64::max);
             let off = if case.pieces.iter().all(|c| [1.0, 0.0].contains(&c.speed.abs())) { HEARD } else { STRETCHED * speed };
@@ -425,8 +434,7 @@ impl Desk {
             for (i, b) in all.chunks_mut(1024).enumerate() {
                 assert!(m.mix(p, &self.bank, i as i64 * 1024, 1, b));
             }
-            let left: Vec<f32> = all.iter().map(|v| v[0]).collect();
-            self.sound("player", film, case, &left);
+            self.sound("player", film, case, &all);
             self.wave(film, case);
         }
     }
@@ -464,8 +472,8 @@ impl Desk {
             }
             if film.m.audio {
                 let raw = decode(&out, &["-map", "0:a", "-f", "f32le", "-ac", "2", "-ar", "48000"]);
-                let left: Vec<f32> = raw.chunks_exact(8).map(|b| f32::from_le_bytes(b[..4].try_into().unwrap())).collect();
-                self.sound("export", film, case, &left);
+                let both: Vec<[f32; 2]> = raw.chunks_exact(8).map(bytemuck::pod_read_unaligned).collect();
+                self.sound("export", film, case, &both);
             }
         }
         if let Some(out) = still {
@@ -582,7 +590,7 @@ impl Desk {
                     bad.push(format!("{}, media bin at {at:?}: {seen:?} instead of {want:?}", case.name));
                 }
             }
-            if bad.is_empty() || start.elapsed().as_secs() >= 10 {
+            if bad.is_empty() || start.elapsed().as_secs() >= if self.bad.is_empty() { 10 } else { 2 } {
                 break bad;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -681,6 +689,15 @@ fn files_with_unusual_clocks() {
             Recipe { name: "29.97.mp4", rate: (30000, 1001), when: |n| Some(n as f64 * 1001.0 / 30000.0), ..PLAIN },
             Recipe { name: "59.94.mp4", rate: (60000, 1001), when: |n| Some(n as f64 * 1001.0 / 60000.0), ..PLAIN },
             Recipe { name: "later.mkv", audio: "-c:a pcm_s16le", again: Some(("", "-output_ts_offset 5.5")), ..PLAIN },
+            // the picture begins 20 ms after the sound, `Inside::video` makes a whole one of that
+            Recipe {
+                name: "sound first.mkv",
+                vf: "settb=AVTB,setpts=PTS+20000",
+                video: &["-fps_mode vfr -enc_time_base 1/90000 -c:v libx264 -preset veryfast -qp 6 -g 30 -bf 2"],
+                audio: "-c:a pcm_s16le",
+                from: (-1.0 / 30.0, 0.02 - 1.0 / 30.0),
+                ..PLAIN
+            },
             // cut within picture 25, and ffmpeg moves the next one to the beginning
             Recipe { name: "trimmed on the phone.mp4", again: Some(("-ss 0.84", "")), from: (26.0 / 30.0, 0.84), ..PLAIN },
         ],
