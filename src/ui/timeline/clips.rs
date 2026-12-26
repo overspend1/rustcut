@@ -373,9 +373,9 @@ pub fn wave(paint: &Painter, c: &Clip, pcm: &Pcm, rect: Rect, seen: Rangef, scal
         let (a, b) = (last.min(next).max(0.0) as usize, last.max(next).max(0.0) as usize);
         last = next;
         let b = b.clamp(a + 1, pcm.peaks.len().max(a + 1));
-        let loud = pcm.peaks.get(a..b).and_then(|s| s.iter().max()).copied().unwrap_or(0);
+        let loud = pcm.loudest(a..b);
         // the root lifts quiet sounds, closer to how loud they seem
-        let h = (loud as f32 / 255.0 * c.get(Param::Volume, k) * c.fade(k)).clamp(0.0, 1.0).sqrt() * (rect.height() - 1.0);
+        let h = (loud * c.get(Param::Volume, k) * c.fade(k)).clamp(0.0, 1.0).sqrt() * (rect.height() - 1.0);
         let n = mesh.vertices.len() as u32;
         mesh.colored_vertex(pos2(x, rect.bottom() - h), color);
         mesh.colored_vertex(pos2(x, rect.bottom()), color);

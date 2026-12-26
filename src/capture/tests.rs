@@ -64,7 +64,7 @@ fn picture_and_sound_have_the_same_clock() {
             c.args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"]);
             let y = *c.output().unwrap().stdout.get(500).expect("ffmpeg read no picture") as f64;
             let seen = ((y - 16.0) / 219.0 * 255.0 - 16.0) / 200.0;
-            let heard = pcm.samples()[((voice.src + at) * 48000.0) as usize][0] as f64 / i16::MAX as f64;
+            let heard = pcm.samples()[((voice.src + at) * 48000.0) as usize][0] as f64;
             let d = (seen - heard + 1.5).rem_euclid(1.0) - 0.5;
             if !(0.03..0.97).contains(&heard) || !(0.03..0.97).contains(&seen) {
                 continue;

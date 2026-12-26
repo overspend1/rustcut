@@ -221,8 +221,8 @@ impl Editor {
         let part = pcm.samples().iter().skip(from).take(LONG).enumerate();
         let sound: Vec<[f32; 2]> = part
             .map(|(i, v)| {
-                let gain = (i as f32 / 200.0).min((LONG - i) as f32 / FADE).min(1.0) * pcm.gain / 32768.0;
-                v.map(|v| v as f32 * gain)
+                let gain = (i as f32 / 200.0).min((LONG - i) as f32 / FADE).min(1.0);
+                v.map(|v| v * gain)
             })
             .collect();
         self.player.also(&sound, true);

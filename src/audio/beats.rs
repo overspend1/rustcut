@@ -18,7 +18,7 @@ pub struct Onsets {
     pub(super) tones: Vec<[f32; TONES]>,
 }
 
-pub(super) fn tones(s: &[[i16; 2]]) -> Vec<[f32; TONES]> {
+pub(super) fn tones(s: &[Frame]) -> Vec<[f32; TONES]> {
     let bin = SR as f32 / 2.0 / SIZE as f32;
     let edge = |b: usize| 40.0 * 250f32.powf(b as f32 / TONES as f32) / bin;
     let edges: Vec<(usize, usize)> =
@@ -32,7 +32,7 @@ pub(super) fn tones(s: &[[i16; 2]]) -> Vec<[f32; TONES]> {
 }
 
 impl Onsets {
-    pub fn new(s: &[[i16; 2]]) -> Onsets {
+    pub fn new(s: &[Frame]) -> Onsets {
         let tones = tones(s);
         let mean = tones.iter().flatten().sum::<f32>() / (tones.len() * TONES).max(1) as f32;
         let k = 10.0 / mean.max(1e-7);

@@ -14,7 +14,7 @@ pub fn wave(paint: &egui::Painter, rect: Rect, pcm: &Pcm, from: f64, to: f64, co
     let lines = (0..rect.width() as usize).filter_map(|x| {
         let a = (first + x as f64 * per) as usize;
         let b = ((first + (x + 1) as f64 * per) as usize).max(a + 1).min(pcm.peaks.len());
-        let top = *pcm.peaks.get(a..b)?.iter().max()? as f32 / 255.0;
+        let top = (a < b).then(|| pcm.loudest(a..b).min(1.0))?;
         let half = (top * rect.height() / 2.0).max(0.5);
         let y = rect.center().y;
         Some(Shape::vline(rect.left() + x as f32 + 0.5, y - half..=y + half, Stroke::new(1.0, color)))

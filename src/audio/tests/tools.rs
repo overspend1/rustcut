@@ -2,12 +2,12 @@
 use super::*;
 
 /// how strong `freq` is in a piece of sound, 1 for a full scale sine
-pub(super) fn tone(v: &[[i16; 2]], freq: f32) -> f32 {
+pub(super) fn tone(v: &[Frame], freq: f32) -> f32 {
     let (mut re, mut im) = (0f64, 0f64);
     let w = hann(v.len());
     for (i, (v, w)) in v.iter().zip(&w).enumerate() {
         let (s, c) = (std::f64::consts::TAU * freq as f64 * i as f64 / SR as f64).sin_cos();
-        let x = v[0] as f64 / 32768.0 * *w as f64;
+        let x = v[0] as f64 * *w as f64;
         (re, im) = (re + x * c, im + x * s);
     }
     (re.hypot(im) * 4.0 / v.len() as f64) as f32
@@ -110,10 +110,10 @@ fn painting_repairs_the_sound() {
             let want = if cure == Cure::Lower(-20.0) { 0.04 } else { 0.0 };
             near(tone(&part(&after), 3000.0), want, 0.006);
             near(tone(&part(&after), 440.0), 0.2, 0.005);
-            // away from it not one sample changes
-            let n = SR as usize * 9 / 10;
+            // half a window away from it not one sample changes
+            let n = SR as usize * 4 / 5;
             assert!(after.samples()[..n] == before.samples()[..n]);
-            let n = SR as usize * 13 / 10;
+            let n = SR as usize * 7 / 5;
             assert!(after.samples()[n..] == before.samples()[n..]);
         }
     }
@@ -124,7 +124,7 @@ fn painting_repairs_the_sound() {
     c.repairs = vec![Repair { area: Area::Box([0.998, 0.0], [1.032, 24000.0]), cure: Cure::Fill }];
     let after = sound(&s);
     for (i, v) in after.samples()[46000..52000].iter().enumerate() {
-        near(v[0] as f32 / 32768.0, 0.2 * (TAU * 440.0 * (i as f32 + 46000.0) / SR as f32).sin(), 0.03);
+        near(v[0], 0.2 * (TAU * 440.0 * (i as f32 + 46000.0) / SR as f32).sin(), 0.03);
     }
     // a hum through the whole file goes down to what is next to it
     let m = s.media(20.0, |i| 0.3 * (TAU * 50.0 * i / SR as f32).sin() + 0.01 * noise(i));
@@ -133,11 +133,11 @@ fn painting_repairs_the_sound() {
     c.repairs = vec![Repair { area: Area::Box([0.0, 35.0], [20.0, 65.0]), cure: Cure::Fill }];
     let after = sound(&s);
     assert!(tone(&after.samples()[480_000..528_000], 50.0) < 0.003);
-    near(rms(&after.samples()[480_000..528_000].iter().map(|v| v.map(|v| v as f32 / 32768.0)).collect::<Vec<_>>())[0], 0.0058, 0.001);
+    near(rms(&after.samples()[480_000..528_000])[0], 0.0058, 0.001);
     // and at another speed the repair is still there
     let c = s.p.clip_mut(id).unwrap();
     (c.speed, c.len) = (2.0, 300);
-    let fast: Vec<[i16; 2]> = s.mix(5 * SR, 24000, 1024).iter().map(|v| v.map(|v| (v * 32768.0) as i16)).collect();
+    let fast: Vec<Frame> = s.mix(5 * SR, 24000, 1024);
     assert!(tone(&fast, 50.0) < 0.01);
 }
 
@@ -180,8 +180,8 @@ impl Song {
         let bass = 0.15 * (TAU * chord[0] / 4.0 * t).sin() * hit(since, 0.3);
         0.5 * kick + 0.35 * snare + 0.12 * hat(since) + 0.09 * hat(since - len * self.swing) + pad + bass
     }
-    fn sound(&self) -> Vec<[i16; 2]> {
-        (0..(self.secs * SR as f32) as usize).map(|i| [(self.at(i as f32) * 24000.0) as i16; 2]).collect()
+    fn sound(&self) -> Vec<Frame> {
+        (0..(self.secs * SR as f32) as usize).map(|i| [self.at(i as f32) * 0.73; 2]).collect()
     }
     /// share of beats that were found within 25 ms, and how many were found that are none
     fn check(&self, b: &Beats) -> (f32, usize, f32) {
@@ -226,11 +226,11 @@ fn beats_of_known_songs() {
     assert!(bad.is_empty(), "{bad:?}");
     // speech and noise do not beat
     let talk = |i: f32| noise(i) * 0.2 * (1.0 + (i / 4100.0).sin() * (i / 9700.0 + (i / 31000.0).sin() * 3.0).sin()).max(0.0);
-    let noise: Vec<[i16; 2]> = (0..SR * 20).map(|i| [(talk(i as f32) * 20000.0) as i16; 2]).collect();
+    let noise: Vec<Frame> = (0..SR * 20).map(|i| [talk(i as f32) * 0.61; 2]).collect();
     if let Some((_, sure)) = find_beats(&Onsets::new(&noise)) {
         assert!(sure < 0.5, "{sure}");
     }
-    assert!(find_beats(&Onsets::new(&vec![[0; 2]; 480_000])).is_none(), "silence");
+    assert!(find_beats(&Onsets::new(&vec![[0.0; 2]; 480_000])).is_none(), "silence");
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn taps_set_the_beat() {
     assert_eq!(b.at.len(), song.beats.len() / 2);
     // without music there is only what was tapped, one tap left out
     let taps: Vec<f64> = [0, 1, 2, 4, 5, 6, 7].iter().map(|i| person(5.0 + *i as f64 * 0.6, *i)).collect();
-    let b = tapped(&Onsets::new(&vec![[0; 2]; 48000 * 20]), &taps, 20.0).unwrap();
+    let b = tapped(&Onsets::new(&vec![[0.0; 2]; 48000 * 20]), &taps, 20.0).unwrap();
     near(b.bpm().unwrap() as f32, 100.0, 1.0);
     assert_eq!((b.at[0] < 0.6, b.at[b.at.len() - 1] > 19.4), (true, true), "from start to end");
     assert!(tapped(&o, &[1.0, 2.0], 30.0).is_none());
@@ -276,18 +276,18 @@ fn talk(i: f64) -> f32 {
 }
 
 /// a recording of `talk` that starts at a second, with a clock that is off by `ppm`, a loudness and its own noise
-pub(super) fn recorded(from: f64, secs: f64, ppm: f64, gain: f32, hiss: f32, seed: u32) -> Vec<[i16; 2]> {
+pub(super) fn recorded(from: f64, secs: f64, ppm: f64, gain: f32, hiss: f32, seed: u32) -> Vec<Frame> {
     let own = |i: usize| random(i as f64 + seed as f64 * 1e9);
     (0..(secs * SR as f64) as usize)
         .map(|i| {
             let v = talk((from * SR as f64) + i as f64 * (1.0 + ppm * 1e-6)) * gain + own(i) * hiss;
-            [(v * 20000.0).clamp(-32000.0, 32000.0) as i16; 2]
+            [(v * 0.61).clamp(-0.98, 0.98); 2]
         })
         .collect()
 }
 
 /// where `b` is in `a`
-fn second(a: &[[i16; 2]], b: &[[i16; 2]]) -> Result<Match, Lost> {
+fn second(a: &[Frame], b: &[Frame]) -> Result<Match, Lost> {
     sync_all(&[a, b], 0)[1]
 }
 
@@ -309,7 +309,7 @@ fn recordings_find_each_other() {
     }
     // another place, another time
     assert_eq!(second(&camera, &recorded(1000.0, 60.0, 0.0, 1.0, 0.02, 4)), Err(Lost::Nowhere));
-    assert_eq!(second(&camera, &vec![[0; 2]; 480_000]), Err(Lost::Nowhere));
+    assert_eq!(second(&camera, &vec![[0.0; 2]; 480_000]), Err(Lost::Nowhere));
 }
 
 #[test]
@@ -443,9 +443,9 @@ fn hours_of_recording_find_each_other() {
         let wave = random(i.floor()) * (1.0 - i.fract() as f32) + random(i.floor() + 1.0) * i.fract() as f32;
         wave * (loud(k) * (1.0 - x) + loud(k + 1.0) * x)
     };
-    let record = |from: f64, secs: i64, ppm: f64| -> Vec<[i16; 2]> {
+    let record = |from: f64, secs: i64, ppm: f64| -> Vec<Frame> {
         each((secs * SR) as usize, 2, |_, i| {
-            [((sound(from + i as f64 / SR as f64 * (1.0 + ppm * 1e-6)) + random(i as f64 + ppm * 1e9) * 0.02) * 20000.0) as i16; 2]
+            [((sound(from + i as f64 / SR as f64 * (1.0 + ppm * 1e-6)) + random(i as f64 + ppm * 1e9) * 0.02) * 0.61); 2]
         })
     };
     let (a, b) = (record(0.0, 7200, 0.0), record(1800.0, 3600, 80.0));

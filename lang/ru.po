@@ -12649,3 +12649,6 @@ msgstr "Символы"
 
 msgid "Flags"
 msgstr "Флаги"
+
+msgid "the disk has too little room left, this sound takes {} MB"
+msgstr "на диске мало места, для этого звука нужно {} МБ"

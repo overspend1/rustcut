@@ -28,7 +28,7 @@ fn far(a: &Look, b: &Look) -> f32 {
     a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum()
 }
 
-pub fn remix(s: &[[i16; 2]], beats: &Beats, (a, b): (f64, f64), want: f64) -> Option<Remix> {
+pub fn remix(s: &[Frame], beats: &Beats, (a, b): (f64, f64), want: f64) -> Option<Remix> {
     let b = b.min(s.len() as f64 / SR as f64);
     let inside: Vec<usize> = (0..beats.at.len()).filter(|&i| a <= beats.at[i] && beats.at[i] < b).collect();
     // piece i goes from beat i to beat i + 1
@@ -144,7 +144,7 @@ pub fn remix(s: &[[i16; 2]], beats: &Beats, (a, b): (f64, f64), want: f64) -> Op
 }
 
 /// Found beats are a few ms off: how much later the sound at `b` has to start so its waves line up with `a`.
-fn lag(s: &[[i16; 2]], a: f64, b: f64) -> f64 {
+fn lag(s: &[Frame], a: f64, b: f64) -> f64 {
     const REACH: i64 = 200; // in steps of 4 samples, 17 ms
     let at = |t: f64| (t * SR as f64) as i64;
     let take = |from: i64, n: i64| -> Vec<f32> { (0..n).map(|i| (0..4).map(|k| mono(s, from + i * 4 + k)).sum()).collect() };

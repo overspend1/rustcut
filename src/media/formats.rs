@@ -88,9 +88,9 @@ fn listen(f: &Path, late: f64, off: f64) -> Result<(), String> {
     let m = probe(f)?;
     let pcm = decode(f, Heard::plain(), m.sounds[0].channels.min(2), &[])?;
     let s = pcm.samples();
-    let from = s.iter().position(|v| v[0].abs() > 3000).ok_or("silent")? as f64 / SR as f64;
+    let from = s.iter().position(|v| v[0].abs() > 0.09).ok_or("silent")? as f64 / SR as f64;
     let tone = &s[(SR * 7 / 10) as usize..(SR * 17 / 10) as usize];
-    let top = (tone.iter().map(|v| (v[0] as f64 / 32768.0).powi(2)).sum::<f64>() / tone.len() as f64 * 2.0).sqrt();
+    let top = (tone.iter().map(|v| (v[0] as f64).powi(2)).sum::<f64>() / tone.len() as f64 * 2.0).sqrt();
     if (from - 0.5 - late).abs() > off {
         return Err(format!("sound starts at {from:.3}"));
     }

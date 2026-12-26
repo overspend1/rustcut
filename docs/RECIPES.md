@@ -43,7 +43,7 @@ How the common jobs are done here. If a recipe is wrong, fix the recipe too.
 | the gain of a clip | `clip.set_gain(db)`, what its effects learned moves along |
 | write a sound file | `audio::write_sound(samples, folder, name)` |
 | record a sound that has to fit to pictures | `tape.record_into(path, Some(zero))` with `zero` from `audio::wall()`, the computer's own sound: `listen(COMPUTER, ..)` |
-| free space on a disk | `capture::free_space(dir)`, a size for people: `size_name` |
+| free space on a disk | `media::free_space(dir)`, a size for people: `size_name` |
 | keep the computer awake | `export::Awake`, as long as it is held |
 | end a program when rustcut crashes | `capture::together(&child)` on Windows, elsewhere let it write to a pipe |
 | what would go to the speakers, on a machine without any | `RUSTCUT_HEAR=file` in a debug build: f32, two channels, silence included |

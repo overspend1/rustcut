@@ -50,7 +50,7 @@ impl Match {
 }
 
 /// How loud it gets every 10 ms, without how loud it is in general.
-fn shape(s: &[[i16; 2]]) -> Vec<f32> {
+fn shape(s: &[Frame]) -> Vec<f32> {
     let mut old = 0.0;
     let loud: Vec<f32> = s
         .chunks(HOP)
@@ -58,11 +58,11 @@ fn shape(s: &[[i16; 2]]) -> Vec<f32> {
             let mut sum = 0f32;
             for v in c {
                 // rumble and hum are in every recording and say nothing
-                let x = v[0] as f32 + v[1] as f32;
+                let x = v[0] + v[1];
                 sum += (x - old).abs();
                 old = x;
             }
-            (sum / c.len() as f32 + 4.0).ln()
+            (sum / c.len() as f32 + 1.2e-4).ln()
         })
         .collect();
     let mut sum = vec![0f64; loud.len() + 1];
@@ -77,7 +77,7 @@ fn shape(s: &[[i16; 2]]) -> Vec<f32> {
 
 /// Where every recording is in the time of `sounds[first]`, or why nobody can say. Cameras that never ran at the same moment find
 /// each other through one that did, a recorder for example that ran all the time.
-pub fn sync_all(sounds: &[&[[i16; 2]]], first: usize) -> Vec<Result<Match, Lost>> {
+pub fn sync_all(sounds: &[&[Frame]], first: usize) -> Vec<Result<Match, Lost>> {
     let shapes = each(sounds.len(), 2, |_, i| shape(sounds[i]));
     let secs = |i: usize| sounds[i].len() as f64 / SR as f64;
     let mut out = vec![Err(Lost::Nowhere); sounds.len()];
@@ -111,7 +111,7 @@ pub fn sync_all(sounds: &[&[[i16; 2]]], first: usize) -> Vec<Result<Match, Lost>
 }
 
 /// `b` is found in `a`, both with their `shape`
-fn find((a, x): (&[[i16; 2]], &[f32]), (b, y): (&[[i16; 2]], &[f32])) -> Result<Match, Lost> {
+fn find((a, x): (&[Frame], &[f32]), (b, y): (&[Frame], &[f32])) -> Result<Match, Lost> {
     if x.len().min(y.len()) < 100 {
         return Err(Lost::Nowhere);
     }
@@ -175,7 +175,7 @@ fn find((a, x): (&[[i16; 2]], &[f32]), (b, y): (&[[i16; 2]], &[f32])) -> Result<
 }
 
 /// the same place, sample by sample. `rough` holds what the pieces said, in steps
-fn exact(a: &[[i16; 2]], b: &[[i16; 2]], rough: &[(f64, f32)], at: f64) -> Option<Match> {
+fn exact(a: &[Frame], b: &[Frame], rough: &[(f64, f32)], at: f64) -> Option<Match> {
     let wide = 10.0 + WORST * 1e-6 * (b.len() / HOP) as f64;
     let mean = {
         let own: Vec<f64> = rough.iter().filter(|r| (r.0 - at).abs() < wide).map(|r| r.0).collect();

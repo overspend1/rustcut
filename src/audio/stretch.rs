@@ -23,18 +23,18 @@ static FILTER: LazyLock<Vec<f32>> = LazyLock::new(|| {
 /// A decoded sound with any number of channels. Outside of it there is silence.
 #[derive(Clone, Copy)]
 pub(super) struct Sound<'a> {
-    pub all: &'a [i16],
+    pub all: &'a [f32],
     pub channels: usize,
 }
 
 impl<'a> Sound<'a> {
     /// all channels of one moment
-    pub fn moment(&self, i: i64) -> Option<&'a [i16]> {
+    pub fn moment(&self, i: i64) -> Option<&'a [f32]> {
         let i = usize::try_from(i).ok()?.checked_mul(self.channels)?;
         self.all.get(i..i.checked_add(self.channels)?)
     }
     fn mono(&self, i: i64) -> f32 {
-        self.moment(i).map_or(0.0, |v| v.iter().map(|v| *v as f32).sum())
+        self.moment(i).map_or(0.0, |v| v.iter().sum())
     }
 
     /// The sound at a place between two samples, for every channel. `rate` is how many samples it moves on for each one
@@ -44,7 +44,7 @@ impl<'a> Sound<'a> {
         let rate = rate.abs().max(1.0);
         if rate == 1.0 && at.fract() == 0.0 {
             if let Some(v) = self.moment(at as i64) {
-                into.iter_mut().zip(v).for_each(|(o, v)| *o = *v as f32);
+                into.iter_mut().zip(v).for_each(|(o, v)| *o = *v);
             }
             return;
         }
@@ -61,7 +61,7 @@ impl<'a> Sound<'a> {
             let w = FILTER[n] + (FILTER[n + 1] - FILTER[n]) * (x - n as f32);
             all += w;
             if let Some(v) = self.moment(i) {
-                into.iter_mut().zip(v).for_each(|(o, v)| *o += *v as f32 * w);
+                into.iter_mut().zip(v).for_each(|(o, v)| *o += v * w);
             }
         }
         into.iter_mut().for_each(|o| *o /= all);
@@ -180,7 +180,7 @@ impl Stretch {
         // how alike, from -1 to 1, a little less for places further away
         let same = |a: &[f32], b: &[f32]| {
             let (ab, aa, bb) = a.iter().zip(b).fold((0f32, 0f32, 0f32), |s, (a, b)| (s.0 + a * b, s.1 + a * a, s.2 + b * b));
-            ab / (aa * bb).sqrt().max(1.0)
+            ab / (aa * bb).sqrt().max(1e-9)
         };
         let far = |i: usize| 0.02 * ((low + (i * ROUGH) as f64) / REACH).abs() as f32;
         let best = (0..=steps).map(|i| (same(&mine, &other[i..i + N]) - far(i), i)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
@@ -202,17 +202,14 @@ fn onset(pcm: Sound, at: f64, way: f64, len: f64) -> Option<f64> {
     const STEP: i64 = SR / 400;
     let power = |i: i64| {
         let from = at as i64 + way as i64 * i * STEP;
-        let sum: f32 = (0..STEP)
-            .step_by(2)
-            .map(|j| pcm.moment(from + way as i64 * j).map_or(0.0, |v| v.iter().map(|v| (*v as f32).powi(2)).sum()))
-            .sum();
+        let sum: f32 = (0..STEP).step_by(2).map(|j| pcm.moment(from + way as i64 * j).map_or(0.0, |v| v.iter().map(|v| v * v).sum())).sum();
         sum / STEP as f32
     };
     let mut before: Vec<f32> = (-4..0).map(power).collect();
     (0..(len / STEP as f64) as i64).find_map(|i| {
         let now = power(i);
         // four times as loud as the last 10 ms, and not just a whisper
-        let sudden = now > 16.0 * before.iter().sum::<f32>() / 4.0 && now > 1e4;
+        let sudden = now > 16.0 * before.iter().sum::<f32>() / 4.0 && now > 1e-5;
         before.remove(0);
         before.push(now);
         sudden.then(|| at + way * (i * STEP) as f64)
