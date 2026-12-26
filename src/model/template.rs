@@ -59,7 +59,8 @@ impl Clip {
         let fold = !masked && !moves(Param::Width) && !moves(Param::Height);
         let ratio = if fold { self.ratio(0.0) } else { [1.0; 2] };
         let base = CROP.map(|p| self.get(p, 0.0));
-        let turns = moves(Param::Scale) || moves(Param::Rotation);
+        let motions = [&self.anim_in, &self.anim_out, &self.anim_loop].iter().any(|m| !m.is_empty());
+        let turns = motions || moves(Param::Scale) || moves(Param::Rotation);
         let anchor = [Param::AnchorX, Param::AnchorY].map(|p| self.get(p, 0.0) / 2.0);
         // How large it gets, the middle of what is seen as parts of the old picture, and how much is cropped on both axes.
         let plan = |[l, t, r, b]: [f32; 4]| {
@@ -89,7 +90,7 @@ impl Clip {
                 self.params.remove(&p);
             }
         }
-        let spot = [0, 1].map(|i| if turns || anchor[i] != 0.0 { to(new, i, anchor[i]).clamp(-0.5, 0.5) } else { 0.0 });
+        let spot = [0, 1].map(|i| to(new, i, anchor[i]).clamp(-0.5, 0.5));
         let own = self.ratio(0.0);
         let scale = self.get(Param::Scale, 0.0);
         let far = [0, 1].map(|i| {

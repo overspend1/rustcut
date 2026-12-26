@@ -377,6 +377,9 @@ impl Editor {
                     Ok(p) => {
                         forget(self);
                         self.files.claimed = lock.or(self.files.claimed.take());
+                        if p.openings().iter().any(|c| c.is_open()) {
+                            self.show_panel = Some(crate::ui::workspace::Panel::Template);
+                        }
                         self.replace_project(p, Some(path.clone()));
                         self.look_for_missing();
                         self.remember(&path);

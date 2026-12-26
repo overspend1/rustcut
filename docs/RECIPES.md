@@ -233,7 +233,7 @@ One entry in `SHAPE_PRESETS` (model/shape.rs): a form, its size, what differs fr
 
 ## A new template
 
-One entry in `READY` (template/ready.rs): a song as a list of bars, and a function that puts clips on it, in beats. `m.main` for the main track, `m.over` for everything above it, `m.slot` is a place for a picture, `m.text(.., &sample("Words"), ..)` a text to change. `cargo test sheet_of_ready -- --ignored`, `ONLY=trailer` one, writes its pictures and its song into `shots/`. A name in the table needs a translation, so do the words.
+One entry in `READY` (template/ready.rs): a song as a list of bars, and a function that puts clips on it, in beats. `m.main` for the main track, `m.over` for everything above it, `m.slot` is a place for a picture, `m.text(.., &sample("Words"), ..)` a text to change. `cargo test sheet_of_ready -- --ignored`, `ONLY=trailer` one, `RUSTCUT_FOOTAGE=folder` filled, writes pictures and song into `shots/`. A name in the table needs a translation, so do the words.
 
 ## A new camera move, light or scene in space
 

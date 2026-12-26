@@ -14,6 +14,9 @@ msgstr ""
 
 # ---------- audio/bank.rs ----------
 
+msgid "rustcut hit a bug with this file"
+msgstr "в rustcut произошла ошибка с этим файлом"
+
 msgid "sound of {}: {e}"
 msgstr "звук {}: {e}"
 
@@ -3040,6 +3043,11 @@ msgstr "Отсчёт от"
 
 msgid "Progress"
 msgstr "Прогресс"
+
+#. a step of the tutorial
+msgctxt "step"
+msgid "Done"
+msgstr "Готово"
 
 msgid "Done"
 msgstr "Пройдено"
@@ -6298,9 +6306,6 @@ msgstr "Всё ещё не работает"
 msgid "It works now, videos can be opened"
 msgstr "Всё заработало, можно открывать видео"
 
-msgid "rustcut hit a bug with this file"
-msgstr "в rustcut произошла ошибка с этим файлом"
-
 msgid "The new file is shorter, so the clip is too"
 msgstr "Новый файл короче, поэтому и клип стал короче"
 
@@ -7007,6 +7012,12 @@ msgstr "Спросить снова при следующем запуске rus
 msgid "Some files are on another computer"
 msgstr "Часть файлов на другом компьютере"
 
+msgid "Some files are missing"
+msgstr "Некоторые файлы пропали"
+
+msgid "They were moved, renamed or deleted. Their clips stay black until they are found."
+msgstr "Их переместили, переименовали или удалили. Пока они не найдутся, их клипы будут чёрными."
+
 msgid "One file is on the computer {name}"
 msgstr "Один файл находится на компьютере {name}"
 
@@ -7018,12 +7029,6 @@ msgstr "Вы его знаете? rustcut подключится к нему т�
 
 msgid "Connect"
 msgstr "Подключиться"
-
-msgid "Some files are missing"
-msgstr "Некоторые файлы пропали"
-
-msgid "They were moved, renamed or deleted. Their clips stay black until they are found."
-msgstr "Их переместили, переименовали или удалили. Пока они не найдутся, их клипы будут чёрными."
 
 msgid "Find file"
 msgstr "Найти файл"
@@ -7060,6 +7065,12 @@ msgstr "Проекты"
 
 msgid "Open a project from a folder"
 msgstr "Открыть проект из папки"
+
+msgid "Templates"
+msgstr "Шаблоны"
+
+msgid "Ready videos that only need your clips"
+msgstr "Готовое видео, нужны только ваши клипы"
 
 msgid "Or drop files anywhere"
 msgstr "Или перетащите файлы куда угодно"
@@ -11139,11 +11150,11 @@ msgstr "Всегда играть их"
 msgid "Faster. Switch it off when the picture flickers or shows wrong colours"
 msgstr "Быстрее. Выключите, если картинка мерцает или цвета неправильные"
 
-msgid "rustcut keeps the sound of your files and small copies of your videos ready. It makes them again when they are needed."
-msgstr "rustcut держит наготове звук ваших файлов и маленькие копии видео. Если они понадобятся, он сделает их снова."
-
 msgid "Cache"
 msgstr "Кэш"
+
+msgid "rustcut keeps the sound of your files and small copies of your videos ready. It makes them again when they are needed."
+msgstr "rustcut держит наготове звук ваших файлов и маленькие копии видео. Если они понадобятся, он сделает их снова."
 
 msgid "Space used now"
 msgstr "Занято сейчас"
@@ -11472,9 +11483,6 @@ msgstr "В этом проекте пока ничего нет"
 
 msgid "My template"
 msgstr "Мой шаблон"
-
-msgid "Templates"
-msgstr "Шаблоны"
 
 msgid "Choose one, drop your clips into it, done. Everything in it can be changed."
 msgstr "Выберите шаблон, перетащите в него свои клипы, и видео готово. Изменить можно всё."
@@ -11898,6 +11906,9 @@ msgstr "Скопировать строку"
 
 # ---------- ui/tutorial.rs ----------
 
+msgid "Something is gone that we still need. Undo brings it back, as it does with everything you change."
+msgstr "Удалилось то, что ещё понадобится. Отмените это, и всё вернётся. Так можно отменить любое изменение."
+
 msgid "This is a short film, and in the middle nothing happens for a while. Press play and watch it once."
 msgstr "Вот короткий фильм, в середине которого долго ничего не происходит. Нажмите кнопку и посмотрите его один раз."
 
@@ -11915,9 +11926,6 @@ msgstr "И ещё раз «Разрезать»."
 
 msgid "Good. Now drag the playhead to where the grey part ends."
 msgstr "Хорошо. Теперь перетащите плейхед туда, где серая часть заканчивается."
-
-msgid "Something is gone that we still need. Undo brings it back, as it does with everything you change."
-msgstr "Удалилось то, что ещё понадобится. Отмените это, и всё вернётся. Так можно отменить любое изменение."
 
 msgid "The grey part is a piece of its own now. Click it."
 msgstr "Серая часть стала отдельным куском. Щёлкните по ней."
@@ -11969,11 +11977,6 @@ msgstr "Пример"
 
 msgid "Leave the tutorial"
 msgstr "Выйти из обучения"
-
-#. a step of the tutorial
-msgctxt "step"
-msgid "Done"
-msgstr "Готово"
 
 msgid "Skip this step"
 msgstr "Пропустить"

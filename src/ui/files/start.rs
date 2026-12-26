@@ -242,9 +242,22 @@ fn recent(ed: &mut Editor, ui: &mut Ui) {
         }
     });
     let files = ed.settings.recent.clone();
-    for (i, rect) in cards(ui, files.len() + 1).into_iter().enumerate() {
+    for (i, rect) in cards(ui, files.len() + 2).into_iter().enumerate() {
         let pic = rect.with_max_y(rect.bottom() - WORDS);
-        let Some(path) = i.checked_sub(1).map(|i| &files[i]) else {
+        if i == 1 {
+            let r = ui.interact(rect, ui.scope_id().with("templates"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("Templates")));
+            ui.painter().rect_filled(pic, theme::ROUND, theme::BACK);
+            empty(ui, pic, icons::LAYOUT, "Templates", "Ready videos that only need your clips");
+            if r.contains_pointer() || r.has_focus() {
+                ring(ui.painter(), pic, r.has_focus());
+            }
+            if r.clicked() {
+                ed.show_templates();
+            }
+            continue;
+        }
+        let Some(path) = i.checked_sub(2).map(|i| &files[i]) else {
             // the first card is the empty project that waits behind this page
             let r = ui.interact(rect, ui.scope_id().with("new"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t!("New project")));
