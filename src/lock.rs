@@ -70,6 +70,9 @@ fn a_panic_does_not_lock_the_others_out() {
 #[test]
 fn nobody_uses_the_other_locks() {
     let mut dirs = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+    if !dirs[0].exists() {
+        return; // tests for Windows are built on another computer
+    }
     while let Some(d) = dirs.pop() {
         for f in std::fs::read_dir(d).unwrap().map(|f| f.unwrap().path()) {
             if f.is_dir() {

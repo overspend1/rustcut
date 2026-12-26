@@ -16,9 +16,9 @@ enum Job {
 
 pub type Written = (Work, Result<(), String>);
 
-/// Writes projects in the background: into their own file once they have one, into the autosave folder
-/// until then, when the file can not be written, or when it shall stay as it is (`Work::apart`). Everything goes through one thread, so an old
-/// state never lands on top of a newer one.
+/// Writes projects in the background: into their own file, or into the autosave folder until it has one, when that can not be
+/// written, or when it shall stay as it is (`Work::apart`).
+/// One thread does all writes, so an old state never lands on top of a newer one.
 pub struct Saver {
     tx: Sender<Job>,
     pub written: Receiver<Written>,

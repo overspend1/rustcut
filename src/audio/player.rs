@@ -456,7 +456,12 @@ fn how_long_the_card_waits() {
         let at = |x: f64| all[((all.len() - 1) as f64 * x) as usize];
         let over = |x: f64| all.iter().filter(|v| **v > x).count();
         let (half, most, top) = (at(0.5), at(0.999), at(1.0));
-        println!("{what}: {} times, half under {half:.4} ms, 999 of 1000 under {most:.3}, longest {top:.3}, over 1 ms {}, over 5 ms {}", all.len(), over(1.0), over(5.0));
+        println!(
+            "{what}: {} times, half under {half:.4} ms, 999 of 1000 under {most:.3}, longest {top:.3}, over 1 ms {}, over 5 ms {}",
+            all.len(),
+            over(1.0),
+            over(5.0)
+        );
     };
     // a thread that is woken every so many ms, with how late it was
     let every = |ms: f64, job: &mut dyn FnMut(f64)| {
@@ -471,7 +476,13 @@ fn how_long_the_card_waits() {
     let p = Arc::new(s.p.clone());
     player.play(p.clone(), 0, 1);
     std::thread::scope(|scope| {
-        (0..busy).for_each(|_| _ = scope.spawn(|| while on.load(Ordering::Relaxed) { std::hint::spin_loop() }));
+        (0..busy).for_each(|_| {
+            _ = scope.spawn(|| {
+                while on.load(Ordering::Relaxed) {
+                    std::hint::spin_loop()
+                }
+            })
+        });
         scope.spawn(|| {
             let (mut wait, mut whole, mut late, mut out) = (vec![], vec![], vec![], [0f32; 960]);
             every(10.0, &mut |by| {
