@@ -236,7 +236,7 @@ One entry in `SHAPE_PRESETS` (model/shape.rs): a form, its size, what differs fr
 
 ## A new template
 
-One entry in `READY` (template/ready.rs): a song as a list of bars, and a function that puts clips on it, in beats. `m.main` for the main track, `m.over` for everything above it, `m.slot` is a place for a picture, `m.text(.., &sample("Words"), ..)` a text to change. `cargo test sheet_of_ready -- --ignored`, `ONLY=trailer` one, writes its pictures and its song into `shots/`. A name in the table needs a translation, so do the words.
+One entry in `READY` (template/ready.rs): a song as a list of bars, and a function that puts clips on it, in beats. `m.main` for the main track, `m.over` for everything above it, `m.slot` is a place for a picture, `m.text(.., &sample("Words"), ..)` a text to change. `cargo test sheet_of_ready -- --ignored`, `ONLY=trailer` one, `RUSTCUT_FOOTAGE=folder` filled, writes pictures and song into `shots/`. A name in the table needs a translation, so do the words.
 
 ## A new camera move, light or scene in space
 
@@ -277,6 +277,7 @@ A field in ui/settings/mod.rs with a default, a `row` in window.rs with words pe
 - `media::tests::dir("name")` gives a folder, `make(args, out)` runs ffmpeg, `counter(fps, n)` is a video whose grey tells its frame number: `16 + 2 * n`.
 - `export::tests::put` places a file on a track, `go` exports a project.
 - A strange file from a user, or a new thing one can do to a clip: a `Recipe` or a `changed(..)` in `src/ui/agree_tests.rs`. Player, small copy, small pictures, wave, scopes, export and saved picture then have to agree about it.
+- The build machine has ffmpeg 6.1, rustcut ships 9.1, and they read some files differently. For anything about files run it with both, the shipped one with `PATH=~/rustcut/ffmpeg-small-linux/bin:$PATH`.
 - `render/tests.rs` draws a frame and compares pixels, `audio/tests.rs` has a `Studio` with computed tones and `level()`.
 - Prefer a number that must come out over "it does not crash". Make the test fail once on purpose.
 - On the build machine `cargo` waits in line with everybody else (tools/queue/cargo), also behind `timeout`. The time it waits counts for the `timeout`.

@@ -7200,6 +7200,12 @@ msgstr "Проекты"
 msgid "Open a project from a folder"
 msgstr "Открыть проект из папки"
 
+msgid "Templates"
+msgstr "Шаблоны"
+
+msgid "Ready videos that only need your clips"
+msgstr "Готовое видео, нужны только ваши клипы"
+
 msgid "Or drop files anywhere"
 msgstr "Или перетащите файлы куда угодно"
 
@@ -11640,9 +11646,6 @@ msgstr "В этом проекте пока ничего нет"
 
 msgid "My template"
 msgstr "Мой шаблон"
-
-msgid "Templates"
-msgstr "Шаблоны"
 
 msgid "Choose one, drop your clips into it, done. Everything in it can be changed."
 msgstr "Выберите шаблон, перетащите в него свои клипы, и видео готово. Изменить можно всё."

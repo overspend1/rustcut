@@ -187,6 +187,10 @@ impl Editor {
             let r = listen(&id, &tape, &player);
             Msg::Do(Box::new(move |ed| {
                 ed.record.opening = false;
+                if id != ed.settings.record.mic {
+                    // another one was chosen meanwhile, this answer is about the old one
+                    return ed.open_mic();
+                }
                 match r {
                     Ok(open) => {
                         ed.record.open = Some((id, open));
@@ -758,6 +762,28 @@ pub fn takes(ed: &mut Editor, ui: &mut Ui, c: &Clip) {
             ed.edit().choose_take(c.id, n);
         }
     }
+}
+
+#[test]
+fn a_microphone_chosen_while_another_one_opens_is_the_one_that_records() {
+    use crate::render::{Gpu, Renderer};
+    let d = crate::media::tests::dir("othermic");
+    let mut ed = Editor::new(Default::default(), Renderer::new(Gpu::headless().unwrap()));
+    ed.replace_project(Project::default(), Some(d.join("p.rustcut")));
+    ed.settings.record = Choice { mic: "not there".into(), countdown: 0, ..Default::default() };
+    ed.open_mic();
+    ed.settings.record.mic = "test".into();
+    ed.act(Action::Record);
+    let begin = Instant::now();
+    while !ed.recording() {
+        assert!(begin.elapsed().as_secs() < 30, "{:?} {:?}", ed.record.trouble, ed.toasts);
+        std::thread::sleep(Duration::from_millis(5));
+        ed.tick();
+    }
+    assert_eq!((ed.record.open.as_ref().map(|o| &o.0[..]), &ed.record.trouble, ed.toasts.len()), (Some("test"), &None, 0));
+    ed.end_recording();
+    drop(ed);
+    crate::media::tests::clear(&d);
 }
 
 #[test]
