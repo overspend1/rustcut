@@ -174,7 +174,7 @@ impl Editor {
                         ..Clip::new(c.id, c.kind.clone(), c.start, c.len)
                     };
                     let same =
-                        Clip { kin: c.kin, seed: c.seed, done: c.done, group: c.group, name: c.name.clone(), color: c.color, ..bare };
+                        Clip { kin: c.kin, seed: c.seed, done: c.done, camera: c.camera, group: c.group, name: c.name.clone(), color: c.color, ..bare };
                     same != *c
                 });
                 self.sel = self.edit().take_apart(&ids);

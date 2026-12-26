@@ -224,6 +224,7 @@ fn title(ed: &mut Editor, ui: &mut egui::Ui, sel: &Sel) {
     };
     paint.rect_filled(pic, theme::ROUND, if strip.is_some() { theme::BACK } else { fill });
     match strip {
+        _ if crate::ui::multicam::picture(ed, &paint, pic, first) => {}
         Some(tiles) => {
             let aspect = tiles.strip.aspect;
             let k = (pic.width() / aspect).min(pic.height());

@@ -79,6 +79,8 @@ impl Project {
     pub(super) fn keep_seen(&mut self, camera: Option<Id>) {
         let all = self.media(self.open).map(|m| self.cameras(m)).unwrap_or_default();
         let Some(on) = all.iter().find(|s| Some(s.track) == camera).or(all.first()).map(|s| s.track) else { return };
+        let sound = |c: &Clip| self.media_of(c).is_some_and(|m| m.audio);
+        let silent: BTreeSet<Id> = self.tracks.iter().flat_map(|t| &t.clips).filter(|c| !sound(c)).map(|c| c.id).collect();
         let heard: Vec<bool> = self.tracks.iter().map(|t| self.hears(t)).collect();
         for (t, heard) in self.tracks.iter_mut().zip(heard) {
             let other = films(t) && t.id != on;
@@ -88,10 +90,12 @@ impl Project {
                 t.clips.iter_mut().for_each(|c| c.muted = true);
             } else if other {
                 t.kind = TrackKind::Audio;
+                t.clips.retain(|c| !silent.contains(&c.id));
                 t.clips.iter_mut().for_each(Clip::only_sound);
             }
             t.mute = false;
         }
+        self.tracks.retain(|t| !t.clips.is_empty());
     }
 
     /// One can only choose tracks that have a number.
@@ -142,7 +146,7 @@ impl Project {
                 id,
                 start,
                 len,
-                src_in: at(start),
+                src_in: at(start).max(s.clip.src_in),
                 speed: rate(s),
                 group: None,
                 trans: None,

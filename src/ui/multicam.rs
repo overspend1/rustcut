@@ -231,6 +231,14 @@ impl Editor {
         self.multicam.make.iter_mut().for_each(|m| m.done = done.clone());
     }
 
+    /// The picture of a file at `secs` as large as fits. False when there is none yet.
+    fn paint_file(&self, paint: &Painter, rect: Rect, m: &Media, secs: f64) -> bool {
+        let Some(((tex, uv), s)) = self.picture_of(m, secs, 0.0, rect.width()).zip(self.strip_of(m)) else { return false };
+        let h = (rect.width() / s.aspect).min(rect.height());
+        paint.image(tex, Rect::from_center_size(rect.center(), vec2(h * s.aspect, h)), uv, Color32::WHITE);
+        true
+    }
+
     /// The file that a camera has at frame `k` of a multicam clip, and which second of it.
     fn camera_file(&self, c: &Clip, m: &Media, camera: usize, k: i64) -> Option<(&Media, f64)> {
         let line = &m.line.as_ref()?.0;
@@ -365,7 +373,7 @@ fn file(ed: &Editor, ui: &mut Ui, m: &Media, on: &mut bool, came: Option<&Result
         *on = !*on;
     }
     let mut tick = *on;
-    let spot = Rect::from_center_size(rect.left_center() + vec2(14.0, 0.0), Vec2::splat(18.0));
+    let spot = Rect::from_center_size(rect.left_center() + vec2(14.0, -2.0), Vec2::splat(18.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(spot), |ui| ui.add_enabled(false, egui::Checkbox::without_text(&mut tick)));
     let pic = Rect::from_min_size(rect.min + vec2(30.0, 3.0), vec2(60.0, 34.0));
     library::media::picture(ed, &ui.painter().with_clip_rect(pic.intersect(ui.clip_rect())), pic, m, None);
@@ -808,6 +816,12 @@ pub fn thumbs(ed: &Editor, paint: &Painter, c: &Clip, m: &Media, rect: Rect, see
     }
 }
 
+/// The first picture of a piece, that of its camera. False when it is no multicam clip or that is not made yet.
+pub fn picture(ed: &Editor, paint: &Painter, rect: Rect, c: &Clip) -> bool {
+    let file = ed.p.media_of(c).zip(ed.p.camera_of(c)).and_then(|(m, on)| ed.camera_file(c, m, on, 0));
+    file.is_some_and(|(m, secs)| ed.paint_file(paint, rect, m, secs))
+}
+
 /// The colour of a clip at its frame `k` for the overview, None while its pictures are made.
 pub fn colour(ed: &Editor, c: &Clip, k: f64) -> Option<Color32> {
     let m = ed.p.media_of(c)?;
@@ -825,7 +839,10 @@ pub fn label(p: &Project, c: &Clip) -> Option<String> {
 /// the lines of the menu of a clip
 pub fn menu(ed: &mut Editor, ui: &mut Ui, c: &Clip) {
     let Some(on) = ed.p.camera_of(c) else {
-        return item(ed, ui, Action::MakeMulticam, true);
+        if ed.sel.len() > 1 {
+            item(ed, ui, Action::MakeMulticam, true);
+        }
+        return;
     };
     let all = ed.p.media_of(c).map(|m| ed.p.cameras(m)).unwrap_or_default();
     ui.menu_button(t!("Camera"), |ui| {
@@ -867,10 +884,7 @@ pub fn tab(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
             let paint = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
             paint.rect_filled(at, theme::ROUND, theme::BACK);
             if let Some((file, secs)) = ed.camera_file(c, m, n, k) {
-                if let Some(((tex, uv), s)) = ed.picture_of(file, secs, 0.0, at.width()).zip(ed.strip_of(file)) {
-                    let h = (at.width() / s.aspect).min(at.height());
-                    paint.image(tex, Rect::from_center_size(at.center(), vec2(h * s.aspect, h)), uv, Color32::WHITE);
-                }
+                ed.paint_file(&paint, at, file, secs);
             } else if !p.filmed_at(c, a.track, k) {
                 paint.text(at.center() - vec2(0.0, 8.0), Align2::CENTER_CENTER, t!("No picture here"), theme::SMALL, theme::DIM);
             }
@@ -891,7 +905,7 @@ pub fn tab(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
         let at = Some(head).filter(|_| sel.ids.len() == 1);
         ed.show_camera(&sel.ids, n, at, false);
     }
-    row::group(ui, "Sound", false);
+    ui.add_space(10.0);
     sound_row(ed, ui, m);
     ui.weak(t!("It is the same for all pieces and goes on over every cut."));
     ui.add_space(12.0);

@@ -231,8 +231,17 @@ fn saved_pasted_and_taken_apart() {
     assert_eq!(p.camera_of(p.clip(b).unwrap()), Some(0));
     p.choose_camera(b, cam(&p, &m, 2), None, false).unwrap();
 
-    p.magnetic = false;
     let all: BTreeSet<Id> = p.tracks[0].clips.iter().map(|c| c.id).collect();
+    let mut packed = p.clone();
+    packed.fill_with_cameras(id);
+    let before = packed.clone();
+    let ids = packed.tracks[0].clips.iter().map(|c| c.id).collect();
+    packed.take_apart(&ids);
+    packed.pack_main();
+    packed.follow_main(&before);
+    let films = packed.of_kind(TrackKind::Video);
+    assert!(films.iter().skip(1).all(|t| packed.tracks[*t].clips.is_empty()), "all of them stay on the main track");
+    p.magnetic = false;
     p.take_apart(&all);
     let show = |t: &Track| t.clips.iter().map(|c| (c.start, c.end(), p.media_of(c).unwrap().name.clone())).collect::<Vec<_>>();
     let mut seen: Vec<_> = p.tracks.iter().filter(|t| t.kind == TrackKind::Video).flat_map(show).collect();
