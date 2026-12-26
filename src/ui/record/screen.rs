@@ -608,6 +608,7 @@ fn hide_from_recordings() {
         }
         let name: Vec<u16> = TITLE.encode_utf16().chain([0]).collect();
         const OUT: u32 = 0x11;
+        // SAFETY: the name ends with a 0, and a window that is not there is refused
         unsafe { SetWindowDisplayAffinity(FindWindowW(std::ptr::null(), name.as_ptr()), OUT) };
     }
 }

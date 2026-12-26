@@ -28,6 +28,7 @@ pub fn prepare() {
         &[ns_string!("NSTreatUnknownArgumentsAsOpen"), ns_string!("ApplePressAndHoldEnabled")],
         &[ns_string!("NO") as &AnyObject, ns_string!("NO")],
     );
+    // SAFETY: the values are texts, as these defaults want them
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&no) };
     // a hidden window is slowed down otherwise, and its export with it
     let info = NSProcessInfo::processInfo();
@@ -37,6 +38,7 @@ pub fn prepare() {
     let teach = RcBlock::new(|_| {
         let Some(class) = AnyClass::get(c"WinitApplicationDelegate") else { return };
         let class = class as *const AnyClass as *mut AnyClass;
+        // SAFETY: the class is there, both functions have the arguments that their names in Objective-C say, and winit has not begun
         unsafe {
             let open: Imp = std::mem::transmute(open as extern "C-unwind" fn(_, _, _, _));
             let quit: Imp = std::mem::transmute(quit as extern "C-unwind" fn(_, _, _) -> _);
@@ -50,6 +52,7 @@ pub fn prepare() {
         app.setDelegate(winit.as_deref());
     });
     let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: the block lives in the observer, which nobody takes away
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(NSApplicationWillFinishLaunchingNotification), None, None, &teach) };
 }
 

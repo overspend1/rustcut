@@ -307,3 +307,32 @@ fn a_yes_to_a_computer_counts_everywhere() {
     assert_eq!((ed.p.w, ed.p.media[0].path.as_path()), (1920, Path::new(far)));
     assert!(ed.settings.computers.contains(&computer));
 }
+
+/// Not a test: `everything_is_on_the_disk_before_it_gets_its_name` looks at what this asks of the system.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "it is started by another test"]
+fn saves_once() {
+    let Some(d) = std::env::var_os("RUSTCUT_TRACED").map(std::path::PathBuf::from) else { return };
+    replace_file(&d.join("p.rustcut"), b"a").unwrap();
+    crate::update::tests::prepare(&d.join("new"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn everything_is_on_the_disk_before_it_gets_its_name() {
+    let d = dir("traced");
+    let log = d.join("log");
+    let mut c = std::process::Command::new("strace");
+    c.args(["-f", "-qq", "-y", "-e", "trace=fsync,rename,renameat,renameat2", "-o"]).arg(&log).arg(std::env::current_exe().unwrap());
+    c.args(["--exact", "ui::files::tests::saves_once", "--ignored"]).env("RUSTCUT_TRACED", &d);
+    if !c.output().is_ok_and(|o| o.status.success()) {
+        return println!("no strace here, nothing was looked at");
+    }
+    let log = std::fs::read_to_string(log).unwrap();
+    let at = |what: &[&str]| log.lines().position(|l| what.iter().all(|w| l.contains(w))).unwrap_or_else(|| panic!("no {what:?} in\n{log}"));
+    let (file, name, folder) = (at(&["fsync(", ".tmp>"]), at(&["rename", "p.rustcut"]), at(&["fsync(", &format!("{}>", d.display())]));
+    assert!(file < name && name < folder, "{log}");
+    at(&["fsync(", "new-file>"]);
+    crate::media::tests::clear(&d);
+}

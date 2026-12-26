@@ -109,8 +109,10 @@ fn mouse(ctx: &egui::Context, raw: &egui::RawInput) -> Option<(egui::Pos2, egui:
             fn GetAsyncKeyState(key: i32) -> i16;
         }
         let mut at = [0; 2];
+        // SAFETY: a POINT is two i32
         let known = unsafe { GetCursorPos(&mut at) } != 0;
         let window = raw.viewports.get(&raw.viewport_id)?.inner_rect?.min;
+        // SAFETY: it takes only a number
         let down = |key| unsafe { GetAsyncKeyState(key) } < 0;
         let keys = egui::Modifiers { alt: down(0x12), shift: down(0x10), ..ctx.input(|i| i.modifiers) };
         known.then(|| (egui::pos2(at[0] as f32, at[1] as f32) / ctx.pixels_per_point() - window.to_vec2(), keys))

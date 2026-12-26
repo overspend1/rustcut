@@ -910,6 +910,56 @@ pub mod tests {
         assert!(guest.join().unwrap().starts_with("CONNECT github.invalid:443"));
     }
 
+    /// Answers one question after the other with these, and says how many were asked.
+    fn server(answers: Vec<String>) -> (String, std::thread::JoinHandle<usize>) {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        door.set_nonblocking(true).unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        let job = std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            let mut asked = 0;
+            while asked < answers.len() && start.elapsed().as_secs() < 3 {
+                let Ok((mut guest, _)) = door.accept() else {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    continue;
+                };
+                guest.set_nonblocking(false).unwrap();
+                let _ = guest.read(&mut [0; 4096]);
+                let _ = guest.write_all(answers[asked].as_bytes());
+                asked += 1;
+            }
+            asked
+        });
+        (at, job)
+    }
+
+    #[test]
+    fn nobody_is_led_away_from_https() {
+        let good = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nevil";
+        let (other, asked) = server(vec![good.into()]);
+        let (first, _) = server(vec![format!("HTTP/1.1 302 Found\r\nLocation: {other}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")]);
+        assert!(once(&format!("{first}/x"), None, MOST, &GO_ON).is_err());
+        assert_eq!(asked.join().unwrap(), 0, "the other address was never asked");
+    }
+
+    #[test]
+    fn a_download_has_a_most() {
+        let d = crate::media::tests::dir("most").canonicalize().unwrap();
+        let (from, to) = (d.join("from"), d.join("to"));
+        std::fs::write(&from, vec![7; 5000]).unwrap();
+        assert!(once(&url(&from), Some(&to), 4999, &GO_ON).is_err());
+        assert!(std::fs::metadata(&to).map_or(0, |m| m.len()) < 5000);
+        once(&url(&from), Some(&to), 5000, &GO_ON).unwrap();
+        crate::media::tests::clear(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn prepare(d: &Path) {
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::write(d.join("sub/new-file"), "x").unwrap();
+        flush(d).unwrap();
+    }
+
     #[test]
     fn a_download_goes_on_where_it_stopped() {
         let d = crate::media::tests::dir("resume").canonicalize().unwrap();

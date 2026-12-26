@@ -148,6 +148,7 @@ mod system {
 
     /// only touched by the one thread that writes the note, and by `watch` before there is one
     struct Mine<T>(UnsafeCell<T>);
+    // SAFETY: see above
     unsafe impl<T> Sync for Mine<T> {}
     /// what looked at the signals before us: Rust knows when a stack was too small
     static BEFORE: Mine<[Option<libc::sigaction>; 4]> = Mine(UnsafeCell::new([None; 4]));
@@ -157,6 +158,7 @@ mod system {
         #[cfg(target_os = "macos")]
         learn();
         for (i, (signal, _)) in SIGNALS.iter().enumerate() {
+            // SAFETY: these are plain structs, `died` has the arguments that SA_SIGINFO promises, and nobody reads BEFORE yet
             unsafe {
                 let mut new: libc::sigaction = std::mem::zeroed();
                 new.sa_sigaction = died as *const () as usize;
@@ -173,24 +175,28 @@ mod system {
     extern "C" fn died(signal: c_int, info: *mut siginfo_t, context: *mut c_void) {
         let i = SIGNALS.iter().position(|s| s.0 == signal).unwrap_or(0);
         let (at, stack) = registers(context);
+        // SAFETY: the system hands over both structs, here and below
         let sent = unsafe { (*info).si_code } <= 0;
         let (mut all, mut n) = ([at; DEEP], 1);
         // Without the tables of every library nobody knows for sure who called whom. What lies on the stack and looks like a way
         // back is noted, some of it was over long ago.
         #[cfg(target_os = "linux")]
         for word in learn(stack).step_by(8).take(1 << 14) {
+            // SAFETY: `learn` says that this part of the stack can be read
             let word = unsafe { *(word as *const usize) };
             if n < DEEP && called(word) {
                 (all[n], n) = (word, n + 1);
             }
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (stack, &mut n);
+        let _ = (stack, &mut n, &mut all);
         if sent {
             note(format_args!("{}", SIGNALS[i].1), &all[..n]);
         } else {
+            // SAFETY: as above
             note(format_args!("{} at the address {:#x}", SIGNALS[i].1, unsafe { (*info).si_addr() } as usize), &all[..n]);
         }
+        // SAFETY: BEFORE was written before this handler was there
         unsafe {
             if sent {
                 // sent by `abort` or somebody else, it does not come again by itself
@@ -206,15 +212,19 @@ mod system {
     fn registers(context: *mut c_void) -> (usize, usize) {
         let c = context as *const libc::ucontext_t;
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        // SAFETY: the system filled this struct for this processor
         return unsafe {
             let all = &(*c).uc_mcontext.gregs;
             (all[libc::REG_RIP as usize] as usize, all[libc::REG_RSP as usize] as usize)
         };
         #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        // SAFETY: as above
         return unsafe { ((*c).uc_mcontext.pc as usize, (*c).uc_mcontext.sp as usize) };
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        // SAFETY: as above
         return unsafe { ((*(*c).uc_mcontext).__ss.__pc as usize, (*(*c).uc_mcontext).__ss.__sp as usize) };
         #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+        // SAFETY: as above
         return unsafe { ((*(*c).uc_mcontext).__ss.__rip as usize, (*(*c).uc_mcontext).__ss.__rsp as usize) };
         #[allow(unreachable_code)]
         {
@@ -225,19 +235,23 @@ mod system {
 
     pub fn write(text: &[u8]) {
         for to in [FILE.load(Relaxed), 2] {
+            // SAFETY: text and length belong together, a file that is not there is refused
             unsafe { libc::write(to, text.as_ptr().cast(), text.len()) };
         }
     }
     pub fn sleep() {
+        // SAFETY: no files, only the time
         unsafe { libc::poll(std::ptr::null_mut(), 0, 10) };
     }
     pub fn thread(say: impl FnOnce(&Name)) {
         let name = [const { AtomicU8::new(0) }; 64];
         #[cfg(target_os = "linux")]
+        // SAFETY: the name has room for more than the 16 bytes this writes
         unsafe {
             libc::prctl(libc::PR_GET_NAME, name.as_ptr())
         };
         #[cfg(target_os = "macos")]
+        // SAFETY: it is told how much room there is
         unsafe {
             libc::pthread_getname_np(libc::pthread_self(), name.as_ptr() as *mut _, name.len())
         };
@@ -283,6 +297,7 @@ mod system {
         if find(at).is_none_or(|m| at - m.from.load(Relaxed) < 7) {
             return false;
         }
+        // SAFETY: at least 7 bytes of memory with code lie before this one, `find` has said so
         let byte = |back: usize| unsafe { *((at - back) as *const u8) };
         if cfg!(target_arch = "x86_64") {
             byte(5) == 0xe8 || [2, 3, 4, 6, 7].iter().any(|b| byte(*b) == 0xff && byte(*b - 1) >> 3 & 7 == 2)
@@ -301,12 +316,15 @@ mod system {
         if TAKEN.swap(1, SeqCst) != 0 {
             return 0..0;
         }
+        // SAFETY: TAKEN lets one thread in, once
         let (room, name) = unsafe { (&mut *ROOM.0.get(), &mut *NAME.0.get()) };
+        // SAFETY: the name ends with a 0
         let file = unsafe { libc::open(c"/proc/self/maps".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
         // from-to rights offset device number name
         let (mut field, mut value, mut fields, mut rights, mut len, mut base) = (0, 0usize, [0usize; 4], [0; 4], 0, 0);
         let mut found = 0..0;
         loop {
+            // SAFETY: room and its length belong together
             let n = unsafe { libc::read(file, room.as_mut_ptr().cast(), room.len()) };
             if n <= 0 {
                 break;
@@ -342,6 +360,7 @@ mod system {
                 }
             }
         }
+        // SAFETY: it was opened above
         unsafe { libc::close(file) };
         found
     }
@@ -351,9 +370,12 @@ mod system {
     #[allow(deprecated)]
     pub fn learn() {
         COUNT.store(0, Release);
+        // SAFETY: it only counts
         for i in 0..unsafe { libc::_dyld_image_count() } {
+            // SAFETY: a number that is too large gives null
             let (base, name) = unsafe { (libc::_dyld_get_image_header(i) as usize, libc::_dyld_get_image_name(i)) };
             if base != 0 && !name.is_null() {
+                // SAFETY: it is not null, and names of libraries end with a 0
                 let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes();
                 add(base, usize::MAX, base, name.rsplit(|b| *b == b'/').next().unwrap_or(name));
             }
@@ -423,13 +445,17 @@ mod system {
 
     pub fn watch(file: Option<std::fs::File>) {
         file.into_iter().for_each(|f| FILE.store(f.into_raw_handle() as usize, Relaxed));
+        // SAFETY: it takes only a number
         ERRORS.store(unsafe { GetStdHandle(-12i32 as u32) }, Relaxed);
+        // SAFETY: `died` has the arguments of such a filter
         let _ = BEFORE.set(unsafe { SetUnhandledExceptionFilter(Some(died)) });
     }
 
     unsafe extern "system" fn died(all: *const *const Record) -> i32 {
+        // SAFETY: the system hands over a record that lives as long as this call
         let r = unsafe { &**all };
         let mut calls = [0; DEEP + 1];
+        // SAFETY: there is room for DEEP behind the first one
         let n = unsafe { RtlCaptureStackBackTrace(0, DEEP as u32, &mut calls[1], 0) } as usize + 1;
         // what is above it are we and the system on the way here
         let from = calls[1..n].iter().position(|c| *c == r.at).map_or(0, |i| i + 1);
@@ -440,6 +466,7 @@ mod system {
             code => note(format_args!("exception {code:#x}"), &calls[from..n]),
         }
         // 0: go on as if nobody had looked, with the report of Windows and this as the exit code
+        // SAFETY: it was the filter before us and gets what it would have got
         BEFORE.get().copied().flatten().map_or(0, |f| unsafe { f(all) })
     }
 
@@ -447,16 +474,19 @@ mod system {
         for to in [&FILE, &ERRORS].map(|h| h.load(Relaxed)) {
             let mut done = 0;
             if to != 0 && to != usize::MAX {
+                // SAFETY: text and length belong together, the handles stay open to the end
                 unsafe { WriteFile(to, text.as_ptr(), text.len() as u32, &mut done, 0) };
             }
         }
     }
     pub fn sleep() {
+        // SAFETY: it takes only a number
         unsafe { Sleep(10) };
     }
     pub fn thread(say: impl FnOnce(&Name)) {
         const NAME: u32 = 38;
         let mut t = Text::new();
+        // SAFETY: it is told how much room there is
         let known = unsafe { NtQueryInformationThread(-2, NAME, &mut t, size_of::<Text>() as u32, 0) } >= 0;
         let name = if known { t.name() } else { [const { AtomicU8::new(0) }; 64] };
         say(&Name(&name));
@@ -464,6 +494,7 @@ mod system {
     pub fn module(at: usize, say: impl FnOnce(&Name, usize)) {
         const FILE_NAME: u32 = 2;
         let (mut about, mut t) = ([0; 6], Text::new());
+        // SAFETY: as above, and memory that is not there is refused
         unsafe {
             VirtualQuery(at, &mut about, size_of_val(&about));
             NtQueryVirtualMemory(-1, at, FILE_NAME, &mut t, size_of::<Text>(), 0);
@@ -483,6 +514,7 @@ mod tests {
 
     /// Not a test: the others start it in a program of its own, and there it dies.
     #[test]
+    #[allow(clippy::undocumented_unsafe_blocks)]
     #[ignore = "it ends the program"]
     fn dies() {
         let Some(how) = std::env::var_os("RUSTCUT_DIE") else { return };
