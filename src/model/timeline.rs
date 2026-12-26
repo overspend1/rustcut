@@ -249,7 +249,7 @@ impl Project {
         // stays English
         for (kind, name) in [(TrackKind::Video, "Video 1"), (TrackKind::Audio, "Audio 1")] {
             if !tracks.iter().any(|t| t.kind == kind) {
-                tracks.push(Track::new(kind, name.into()));
+                tracks.push(Track { id: self.id(), ..Track::new(kind, name.into()) });
             }
         }
         let mut t = Timeline { magnetic: false, linked: false, tracks, ..self.blank() };

@@ -121,6 +121,19 @@ impl Voices {
         (parts.iter().filter(|p| **p == Shows::Person).count() > 1).then_some(parts)
     }
 
+    /// Move each cut to the closest pause, so that nobody loses the end of a word. Shots stay as long as `shortest`.
+    fn into_pauses(&self, shots: &mut [(f64, usize)], shortest: f64) {
+        let end = self.speech.len() as f64 / TURNS;
+        for n in 1..shots.len() {
+            let at = (shots[n].0 * TURNS).round() as usize;
+            let (low, high) = (shots[n - 1].0 + shortest, shots.get(n + 1).map_or(end, |s| s.0) - shortest);
+            let films = |i: usize| self.films[shots[n].1][i] && self.films[shots[n - 1].1][i];
+            let good = |i: &usize| !self.speech[*i] && films(*i) && (low..=high).contains(&(*i as f64 / TURNS));
+            let near = (at.saturating_sub(8)..(at + 9).min(self.speech.len())).filter(good).min_by_key(|i| i.abs_diff(at));
+            shots[n].0 = near.map_or(shots[n].0, |i| i as f64 / TURNS);
+        }
+    }
+
     /// Which camera to show from which second on. No shot is shorter than `shortest`, except where a camera stops.
     pub fn choose(&self, parts: &[Shows], shortest: f64) -> Vec<(f64, usize)> {
         let (n, cams) = (self.speech.len(), parts.len());
@@ -179,6 +192,7 @@ impl Voices {
         }
         out.reverse();
         out.dedup_by_key(|o| o.1);
+        self.into_pauses(&mut out, shortest);
         out
     }
 }

@@ -210,7 +210,7 @@ fn the_camera_follows_whoever_speaks() {
     let shots = v.choose(&parts, 2.5);
     println!("{shots:?}");
     assert_eq!(shots.iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 0], "a short yes in between is no shot");
-    assert!((shots[1].0 - 9.3).abs() < 1.0 && (shots[2].0 - 30.3).abs() < 1.0);
+    assert!((9.0..=9.5).contains(&shots[1].0) && (30.0..=30.5).contains(&shots[2].0), "in the pauses");
     for shortest in [1.0, 4.0, 12.0] {
         let shots = v.choose(&parts, shortest);
         let ends = shots.iter().skip(1).map(|s| s.0).chain([40.0]);

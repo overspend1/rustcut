@@ -290,7 +290,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
             result(ed, ui, &make, media);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                over = ui.add(main("Done")).clicked();
+                over = ui.add(main("Close")).clicked();
                 back = ui.add_enabled(mine, big("Try again")).on_hover_text(t!("Takes it back and lets you choose anew")).clicked();
             });
             return;
@@ -696,7 +696,7 @@ fn auto(ed: &mut Editor, ctx: &egui::Context) {
         ui.weak(t!("These are normal cuts. Play it, and choose another camera or drag a cut where it is wrong."));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            over = ui.add(main("Done")).clicked();
+            over = ui.add(main("Close")).clicked();
             back = ui.add(big("Take it back")).clicked();
         });
     });

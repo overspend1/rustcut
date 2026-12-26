@@ -124,7 +124,7 @@ impl Project {
             };
             let at = |frame: i64| (from + fps.secs(frame) - s.at) * rate(s);
             let mut start = ((s.at + s.clip.src_in / rate(s) - from) * fps.f64()).round().max(0.0) as i64;
-            while at(start) < s.clip.src_in - 1e-9 {
+            while at(start) < s.clip.src_in - 0.002 {
                 start += 1;
             }
             let last = if m.still { FAR as f64 } else { s.clip.part(fps).1 };

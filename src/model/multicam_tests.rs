@@ -88,6 +88,11 @@ fn every_camera_gets_a_track_and_is_in_step() {
     assert_eq!(p.camera_of(p.clip(id).unwrap()), Some(0));
     assert!(q.tracks.iter().all(|t| t.clips.windows(2).all(|w| w[0].end() <= w[1].start)));
     assert_eq!(files().make_multicam(&[]), None);
+    let mut p = files();
+    let all = shots(&mut p, &[(100, 0.0, 0.0, 1.0), (103, 0.0004, 0.0, 0.0)]);
+    let m = p.make_multicam(&all).unwrap();
+    let c = p.clip_from(m, 0).unwrap().1;
+    assert!(p.filmed_at(&c, cam(&p, p.media(m).unwrap(), 1), 0), "less than a millisecond late is in the first picture");
 }
 
 #[test]
