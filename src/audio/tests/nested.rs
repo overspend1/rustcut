@@ -340,3 +340,21 @@ fn the_fader_of_one_track_is_not_for_the_others() {
     let said = film.changed_by_compound(&s.p, id);
     assert!(said.len() == 1 && said[0].contains("goes through the volume"), "{said:?}");
 }
+
+/// Each of them waits for a sound that needs a place too, and there are fewer places than clips.
+#[test]
+fn many_compound_clips_do_not_wait_for_each_other() {
+    let mut s = Studio::new("manylines");
+    for t in 0..20 {
+        s.tone(t, 200.0 + 50.0 * t as f32, 0.02);
+    }
+    let alone: Vec<Id> = s.p.tracks.iter().map(|t| t.clips[0].id).collect();
+    alone.iter().for_each(|id| _ = s.p.make_compound(&[*id].into()).unwrap());
+    let (p, bank, (done, wait)) = (s.p.clone(), s.bank.clone(), std::sync::mpsc::channel());
+    // all at once, as the timeline asks when a project is opened
+    for c in p.tracks.iter().flat_map(|t| &t.clips) {
+        bank.sound(&p, p.media_of(c).unwrap(), c, false);
+    }
+    std::thread::spawn(move || done.send(bank.wait_all(&p, &AtomicBool::new(false)).map(|all| all.len())));
+    assert_eq!(wait.recv_timeout(Duration::from_secs(60)).unwrap(), Ok(20));
+}
