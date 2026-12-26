@@ -60,6 +60,15 @@ impl Settings {
     pub fn folder(&self) -> bool {
         self.format == Format::Frames || matches!(self.format, Format::Wav | Format::Flac) && self.stems.is_some()
     }
+    /// how deep the samples of a sound file are, None when it is compressed or no sound
+    pub fn sound_bits(&self) -> Option<u32> {
+        match self.format {
+            // float, a single track can be louder than the mix
+            Format::Wav if self.folder() => Some(32),
+            Format::Wav | Format::Flac => Some(24),
+            _ => None,
+        }
+    }
 }
 
 impl Progress {

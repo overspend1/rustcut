@@ -24,8 +24,8 @@ packed=$(ssh -n -o BatchMode=yes "$host" "cat ${dist#*:}/commit" 2> /dev/null ||
 [ "$packed" = "$commit" ] || tools/remote.sh "tools/package.sh && echo $commit > dist/commit" < /dev/null
 [ "$1" != pack ] || exit 0
 notes=$(cat)
-# 0.2.0-alpha.1, -beta.1 and -staging.1 only go to people on those channels
-early=; [[ $version == *-* ]] && early=--prerelease
+# 0.2.0-alpha.1, -beta.1 and -staging.1 only go to people on those channels: rustcut reads that from the version. At GitHub the
+# newest one is always "Latest", so that whoever comes to download finds one file and not a list
 rm -rf dist && mkdir dist
 rsync -a -e "ssh -o ControlPath=/tmp/rustcut-ssh-$(basename "$PWD")" --include='*.zip' --include='*.tar.gz' --include=sha256.txt --exclude='*' "$dist/" dist/
 cd dist
@@ -42,6 +42,6 @@ else
     echo "there is no Mac package of this commit, the release goes out without one"
 fi
 for f in "${files[@]}"; do minisign -S -W -s "$key" -m "$f" -t "rustcut $version" > /dev/null; done
-gh release create "v$version" -R "$repo" --target "$(git rev-parse HEAD)" --title "rustcut $version" --notes "$notes" $early \
+gh release create "v$version" -R "$repo" --target "$(git rev-parse HEAD)" --title "rustcut $version" --notes "$notes" --latest \
     "${files[@]}" "${files[@]/%/.minisig}" sha256.txt
 cd .. && python3 -I tools/notify.py "$repo" "$version" "${files[@]}" <<< "$notes" || true # the release is out either way

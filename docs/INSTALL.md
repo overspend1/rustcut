@@ -1,6 +1,6 @@
 # Installing rustcut
 
-**Windows 10 or 11:** get the `windows.zip` from the [releases](https://github.com/rustcut/rustcut/releases), unpack it into a folder of its own and start `rustcut.exe`. Keep the other files next to it. Windows may warn about an unknown publisher, because the program is not signed with a paid certificate.
+**Windows 10 or 11:** get the `windows.zip` from the [newest release](https://github.com/rustcut/rustcut/releases/latest), unpack it into a folder of its own and start `rustcut.exe`. Keep the other files next to it. Windows may warn about an unknown publisher, because the program is not signed with a paid certificate.
 
 **Linux** (glibc 2.28 or newer: Ubuntu 20.04, Debian 10, Fedora 29 and later): unpack the `linux.tar.gz` and start `rustcut`. Nothing has to be installed but the driver of your graphics card.
 

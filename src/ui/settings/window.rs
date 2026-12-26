@@ -1,7 +1,7 @@
 use super::{UseProxies, config_dir, presets};
 use crate::fetch;
 use crate::lang;
-use crate::media::{HWACCEL, cache_dir, cache_size, clean_cache};
+use crate::media::{HWACCEL, cache_dir, cache_size, clean_cache, limit_cache};
 use crate::ui::widgets::{dropdown, ring, room, scrolls, window};
 use crate::ui::{Action, Editor, Settings, export, fetching, keys, theme, updating};
 use crate::update::{self, Channel, State};
@@ -178,6 +178,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
             ed.complain(e);
         }
         if less {
+            limit_cache(ed.settings.cache_gb << 30);
             measure(&v, ctx, Some(ed.settings.cache_gb << 30));
         }
         v.saved = Some(ed.settings.clone());

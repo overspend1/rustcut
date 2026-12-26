@@ -575,7 +575,7 @@ mod tests {
             ("after a panic", 11, 0xC000_0005, ["last panic:", "no file ... here"]),
             ("can not unwind", 6, 0xC000_0409, ["ended by a panic", "in there"]),
             #[cfg(unix)]
-            ("abort", 6, 1, ["SIGABRT", &*me]),
+            ("abort", 6, 1, ["SIGABRT", if cfg!(target_os = "macos") { "+0x" } else { &*me }]),
             #[cfg(windows)]
             ("debug layer", 1, 0x87D, ["exception 0x87d", "+0x"]),
         ] {

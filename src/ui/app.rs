@@ -73,6 +73,7 @@ pub fn start(open: Option<PathBuf>) -> Result<(), String> {
         let _ = crate::update::set_proxy(&ed.settings.proxy); // the settings say when it is wrong
         cc.egui_ctx.set_zoom_factor(ed.settings.ui_scale.clamp(0.5, 3.0));
         let max = ed.settings.cache_gb << 30;
+        crate::media::limit_cache(max);
         std::thread::spawn(move || crate::media::clean_cache(max));
         crate::update::clean();
         ed.updated();

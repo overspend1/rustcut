@@ -395,7 +395,7 @@ fn work(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Progres
         }
         Format::Wav => {
             // more than 4 GB are too much for the usual header
-            c.args(["-c:a", "pcm_s16le", "-rf64", "auto"]);
+            c.args(["-c:a", "pcm_s24le", "-rf64", "auto"]);
         }
         Format::Flac => {
             c.args(["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24"]);

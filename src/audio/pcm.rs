@@ -2,7 +2,7 @@ use crate::audio::bank::Seat;
 use crate::audio::repair::repair;
 use crate::audio::{Bands, Frame, Heard, Mixer, bands};
 use crate::lock::Mutex;
-use crate::media::{cache_dir, ffmpeg, free_space, inside, no_start, open};
+use crate::media::{cache_dir, cache_grew, ffmpeg, free_space, inside, no_start, open};
 use crate::model::*;
 use memmap2::{Mmap, MmapMut};
 use std::path::{Path, PathBuf};
@@ -108,7 +108,8 @@ fn read_end(all: &[u8], channels: usize) -> Option<(usize, Vec<f32>)> {
 }
 
 /// Make a cache file of raw samples: nothing in it that is no number or beyond all measure, and its end.
-fn finish(part: &Path, channels: usize) -> std::io::Result<()> {
+/// Hold what it gives until the file is loaded: its lock keeps everybody from cleaning it away before that.
+fn finish(part: &Path, channels: usize) -> std::io::Result<std::fs::File> {
     /// 60 dB more than a file without float can hold
     const MOST: f32 = 1000.0;
     // not for appending: Windows does not map such a file for writing
@@ -128,7 +129,9 @@ fn finish(part: &Path, channels: usize) -> std::io::Result<()> {
     let end = [count as u64, WHOLE];
     std::io::Write::write_all(&mut f, &[bytemuck::cast_slice(&peaks), bytemuck::bytes_of(&end)].concat())?;
     // a power cut must not leave a file that has its name and no sound
-    f.sync_all()
+    f.sync_all()?;
+    let _ = f.try_lock_shared();
+    Ok(f)
 }
 
 /// The sound of a file, decoded and repaired. Every step is a file in the cache.
@@ -238,15 +241,20 @@ fn cached(of: (&Path, &[Stamp]), how: Heard, channels: u8, make: impl FnOnce(&Pa
     let made = make(&part, count);
     GROWING.lock().unwrap().retain(|g| g.0 != part);
     let made = made.and_then(|_| {
-        finish(&part, count).map_err(|e| plain(&e))?;
-        std::fs::rename(&part, &file).map_err(|e| e.to_string())
+        let held = finish(&part, count).map_err(|e| plain(&e))?;
+        std::fs::rename(&part, &file).map_err(|e| e.to_string()).map(|_| held)
     });
-    if let Err(e) = made {
-        let _ = std::fs::remove_file(&part);
-        // Windows does not replace the one that somebody else has made and opened meanwhile, it is just as good
-        return Pcm::load(&file, count).map_err(|_| e);
-    }
-    Pcm::load(&file, count).map_err(|e| e.to_string())
+    let _held = match made {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            // Windows does not replace the one that somebody else has made and opened meanwhile, it is just as good
+            return Pcm::load(&file, count).map_err(|_| e);
+        }
+    };
+    let pcm = Pcm::load(&file, count).map_err(|e| e.to_string());
+    cache_grew();
+    pcm
 }
 
 fn repaired(

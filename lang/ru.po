@@ -6551,6 +6551,9 @@ msgstr "Звук FLAC"
 msgid "Picture of this frame"
 msgstr "Картинка этого кадра"
 
+msgid ", {bits} bit"
+msgstr ", {bits} бит"
+
 msgid ", {} long"
 msgstr ", длина {}"
 
