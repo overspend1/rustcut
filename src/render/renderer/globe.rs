@@ -24,11 +24,15 @@ fn turned(turn: f32, up: f32, roll: f32) -> Turned {
 }
 
 impl Panel {
-    pub fn new(mut layers: Vec<Layer>, mid: [f32; 2], (w, h): (f32, f32)) -> Panel {
-        layers.iter_mut().for_each(|l| {
-            l.u.shift(1.0, [w / 2.0 - mid[0], h / 2.0 - mid[1]]);
-            l.blend = Blend::Normal;
-        });
+    /// Where a layer is on the flat canvas when `mid` is in its middle. A moment later it may be somewhere else.
+    pub fn laid(mut u: Uniform, mid: [f32; 2], (w, h): (f32, f32)) -> Uniform {
+        // going around is a shorter way the higher up it is
+        let less = 1.0 - ((mid[1] / h - 0.5) * std::f32::consts::PI).cos().max(0.0);
+        let away = u.at(0.5, 0.5)[0] - mid[0];
+        u.shift(1.0, [w / 2.0 - mid[0] - away * less, h / 2.0 - mid[1]]);
+        u
+    }
+    pub fn new(layers: Vec<Layer>, mid: [f32; 2], (w, h): (f32, f32)) -> Panel {
         let m = turned((mid[0] / w - 0.5) * 360.0, (0.5 - mid[1] / h) * 180.0, 0.0);
         // the transpose is the way back
         let turn = [0, 1, 2].map(|r| [0, 1, 2].map(|c| m[c][r]));
@@ -91,6 +95,20 @@ impl Renderer {
         self.around(&mut enc, &u, &from, &tex.create_view(&Default::default()), false);
         self.gpu.queue.submit([enc.finish()]);
         self.drawn(key, tex, false);
+    }
+
+    /// The same for an earlier picture, for as long as nothing about it changes.
+    pub(super) fn older_globe(&mut self, id: u64, g: &EffectNow, f: Arc<Frame>, size: (u32, u32)) {
+        let same = |l: &(Weak<Frame>, Vec<[f32; 4]>, (u32, u32))| l.0.ptr_eq(&Arc::downgrade(&f)) && l.1 == g.values && l.2 == size;
+        if self.looked.get(&id).is_some_and(same) && self.pictures.contains_key(&id) {
+            return;
+        }
+        self.looked.insert(id, (Arc::downgrade(&f), g.values.clone(), size));
+        let (kind, wide) = (f.rgba as u8 as f32, (f.w, f.h));
+        self.upload(id | RAW, f);
+        self.globe(id, g, (kind, wide), size);
+        // the whole one is large and there can be many
+        self.pictures.remove(&(id | RAW));
     }
 
     /// What a viewer looking around a 360° timeline sees. Exports have all of it.

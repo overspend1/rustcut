@@ -10,7 +10,7 @@ use crate::render::*;
 use eframe::wgpu;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, Weak};
 use wgpu::util::DeviceExt;
 
 mod deep;
@@ -375,6 +375,8 @@ pub struct Renderer {
     lathe: Option<Lathe>,
     /// for 360° pictures, and what the player shows of one
     globes: Option<[wgpu::RenderPipeline; 2]>,
+    /// what the older pictures of 360° clips were made from
+    looked: HashMap<Id, (Weak<Frame>, Vec<[f32; 4]>, (u32, u32))>,
     seen_around: Option<wgpu::Texture>,
     /// both are being made on the side, with what else a scene in space needs
     building: Option<std::thread::JoinHandle<Building>>,
@@ -494,6 +496,7 @@ impl Renderer {
             stage: None,
             lathe: None,
             globes: None,
+            looked: HashMap::new(),
             seen_around: None,
             building: None,
             basic: None,
@@ -633,6 +636,7 @@ impl Renderer {
         // textures and text of clips that left the screen
         let seen = |id: &u64| self.seen.contains(id);
         self.pictures.retain(|id, _| seen(id));
+        self.looked.retain(|id, _| seen(id));
         self.letters.retain(|id, _| seen(id));
         self.shapes.retain(|id, _| seen(id));
         self.pairs.retain(|id, _| seen(id));
@@ -832,7 +836,7 @@ impl Renderer {
                 // before the picture of now, so the decoder only has to go forwards
                 ready &= self.steady.tell(p, track, i, t, &mut effects, wait);
                 self.looking |= !super::people::tell(p, track, i, frame - c.start, &mut effects);
-                let older = self.older(p, c, key, &mut effects, frame, size, wait, &mut ready);
+                let older = self.older(p, c, key, &mut effects, &leads, frame, size, wait, &mut ready);
                 let (pic, natural) = match &c.kind {
                     Kind::Text(s) => {
                         let s = style.as_deref().unwrap_or(s);
@@ -1031,9 +1035,9 @@ impl Renderer {
                 // In a 360° timeline what is flat stands somewhere around, or it would be bent. Backgrounds are all around by themselves
                 let whole_globe = globe.as_ref().is_some_and(|g| g.get("view") == WHOLE);
                 let posted = p.globe && !whole_globe && c.space.is_none() && c.material().is_none();
-                // ponytail: no motion blur there
-                let (shutter, end) = (if posted { 0.0 } else { c.shutter.unwrap_or(p.shutter) }, (c.len + tail) as f64);
+                let (shutter, end) = (c.shutter.unwrap_or(p.shutter), (c.len + tail) as f64);
                 let mid = whole(t).at(0.5, 0.5);
+                let whole = |t: f64| if posted { Panel::laid(whole(t), mid, canvas_px) } else { whole(t) };
                 let mut show = |from: From, mut samples: Vec<Vec<Uniform>>| {
                     let (boxes, from) = if samples.len() == 1 {
                         (samples.remove(0), from)
@@ -1818,6 +1822,7 @@ impl Renderer {
         c: &Clip,
         key: u64,
         effects: &mut Vec<EffectNow>,
+        leads: &Leads,
         frame: i64,
         size: (u32, u32),
         wait: bool,
@@ -1830,8 +1835,7 @@ impl Renderer {
         }
         let (now, rest): (Vec<_>, Vec<_>) = std::mem::take(effects).into_iter().partition(|e| !earlier(e).is_empty());
         *effects = rest;
-        // ponytail: echoes and the like do nothing on a 360° clip, their older pictures would have to be looked around in as well
-        let Some(m) = p.media_of(c).filter(|m| m.video && !m.still && !c.freeze && !c.is_globe()) else { return out };
+        let Some(m) = p.media_of(c).filter(|m| m.video && !m.still && !c.freeze) else { return out };
         for e in now {
             let back = earlier(&e);
             // as many textures as pictures lie between the oldest and now, so each is sent to the card once
@@ -1857,7 +1861,10 @@ impl Renderer {
                 let (f, right) = self.pool.get(key, &l.spec, l.k, wait);
                 *ready &= right;
                 if let Some(f) = f {
-                    self.upload(id, f);
+                    match leads.live(p, c, k as f64).globe_at(k as f64) {
+                        Some(g) => self.older_globe(id, &g, f, material::size((size.0 as f32, size.1 as f32), detail(p, c), self.limit())),
+                        None => self.upload(id, f),
+                    }
                 }
                 // nothing yet: the one before stands in for it
                 if self.pictures.contains_key(&id) {
