@@ -187,9 +187,7 @@ fn save(ed: &mut Editor, r: &egui::Response, now: &Bend) {
 }
 
 fn keep_settings(ed: &mut Editor) {
-    if let Err(e) = ed.settings.save() {
-        ed.complain(e);
-    }
+    ed.save_settings();
 }
 
 /// The curve to grab. Returns the chosen point.

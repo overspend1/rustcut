@@ -822,7 +822,7 @@ impl Editor {
                 self.say(tf!("rustcut was updated to {now}"));
             }
             self.settings.last_version = now.into();
-            let _ = self.settings.save();
+            self.save_settings();
         }
         // a build from the source is newer than any release
         if !cfg!(debug_assertions) || std::env::var_os("RUSTCUT_RELEASES").is_some() {
@@ -892,7 +892,14 @@ impl Editor {
         self.toasts.push((t!(&text.into()).into(), false, Instant::now()));
     }
     pub fn complain(&mut self, text: impl Into<String>) {
-        self.toasts.push((t!(&text.into()).into(), true, Instant::now()));
+        let text: String = t!(&text.into()).into();
+        self.toasts.retain(|t| t.0 != text);
+        self.toasts.push((text, true, Instant::now()));
+    }
+    pub fn save_settings(&mut self) {
+        if let Err(e) = self.settings.save() {
+            self.complain(e);
+        }
     }
 
     pub fn look_for_ffmpeg(&mut self) {

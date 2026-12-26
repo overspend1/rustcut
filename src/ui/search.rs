@@ -685,9 +685,7 @@ fn remember(ed: &mut Editor, e: &Entry) {
     last.retain(|l| *l != key);
     last.insert(0, key);
     last.truncate(KEPT);
-    if let Err(e) = ed.settings.save() {
-        ed.complain(e);
-    }
+    ed.save_settings();
 }
 
 fn run(ed: &mut Editor, e: &Entry) {

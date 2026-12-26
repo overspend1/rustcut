@@ -474,7 +474,7 @@ impl Editor {
         away::allow(computer);
         if !self.settings.computers.iter().any(|c| c == computer) {
             self.settings.computers.push(computer.into());
-            let _ = self.settings.save();
+            self.save_settings();
         }
         let free = |p: &Project| {
             p.media.iter().any(|m| away::held(&m.path)).then(|| {
@@ -493,7 +493,7 @@ impl Editor {
         self.settings.recent.retain(|p| p != path);
         self.settings.recent.insert(0, path.to_path_buf());
         self.settings.recent.truncate(10);
-        let _ = self.settings.save();
+        self.save_settings();
     }
 
     /// continue with a draft

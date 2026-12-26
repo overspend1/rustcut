@@ -174,9 +174,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
         if v.saved.as_ref().is_some_and(|s| s.language != ed.settings.language) {
             ed.speak();
         }
-        if let Err(e) = ed.settings.save() {
-            ed.complain(e);
-        }
+        ed.save_settings();
         if less {
             measure(&v, ctx, Some(ed.settings.cache_gb << 30));
         }

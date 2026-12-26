@@ -271,7 +271,7 @@ fn inside(ed: &mut Editor, ui: &mut Ui) {
         }
     });
     if ed.settings.prompter != old && !ui.input(|i| i.pointer.any_down()) || ui.input(|i| i.pointer.any_released()) {
-        let _ = ed.settings.save();
+        ed.save_settings();
     }
 }
 

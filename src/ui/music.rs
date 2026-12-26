@@ -483,7 +483,7 @@ fn lined(ed: &mut Editor, ctx: &egui::Context) {
         });
     });
     if ed.settings.tools != old {
-        let _ = ed.settings.save();
+        ed.save_settings();
         ed.put_together();
     }
     if !open {

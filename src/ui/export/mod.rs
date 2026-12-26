@@ -137,10 +137,8 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
         ed.show_export &= open;
         // presets at once, the rest when the window closes
         let presets = ed.settings.export_presets.len();
-        if (st.presets != presets || !open)
-            && let Err(e) = ed.settings.save()
-        {
-            ed.complain(e);
+        if st.presets != presets || !open {
+            ed.save_settings();
         }
         st.presets = presets;
     }

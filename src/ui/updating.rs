@@ -69,7 +69,7 @@ pub fn ask(ed: &mut Editor, ctx: &egui::Context) {
         // only now, the tick alone would make the window vanish
         if never {
             ed.settings.ask_update = false;
-            let _ = ed.settings.save();
+            ed.save_settings();
         }
     }
 }

@@ -165,17 +165,13 @@ fn qualities(ed: &mut Editor, ui: &mut Ui) {
     for (q, name) in [(1080, t!("1080p, sharpest")), (720, "720p"), (540, "540p"), (360, t!("360p, smoothest"))] {
         if ui.selectable_label(ed.settings.preview_height == q, name).clicked() {
             ed.settings.preview_height = q;
-            if let Err(e) = ed.settings.save() {
-                ed.complain(e);
-            }
+            ed.save_settings();
             ui.close();
         }
     }
     let smooth = ui.checkbox(&mut ed.settings.smooth, t!("Smooth before sharp"));
-    if smooth.on_hover_text(t!("Less sharp while playing when your computer can not keep up, and sharp again when you stop")).changed()
-        && let Err(e) = ed.settings.save()
-    {
-        ed.complain(e);
+    if smooth.on_hover_text(t!("Less sharp while playing when your computer can not keep up, and sharp again when you stop")).changed() {
+        ed.save_settings();
     }
     ui.separator();
     ui.label(small(t!("Proxies, small copies for quick scrubbing")));
@@ -186,9 +182,7 @@ fn qualities(ed: &mut Editor, ui: &mut Ui) {
     ] {
         if ui.selectable_label(ed.settings.proxies == when, name).on_hover_text(tip).clicked() {
             ed.settings.proxies = when;
-            if let Err(e) = ed.settings.save() {
-                ed.complain(e);
-            }
+            ed.save_settings();
             ui.close();
         }
     }

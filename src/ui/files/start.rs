@@ -308,9 +308,7 @@ fn recent(ed: &mut Editor, ui: &mut Ui) {
     }
     if let Some(p) = remove {
         ed.settings.recent.retain(|x| *x != p);
-        if let Err(e) = ed.settings.save() {
-            ed.complain(e);
-        }
+        ed.save_settings();
     } else if let Some(p) = open {
         ed.go(Then::Open(p));
     }
