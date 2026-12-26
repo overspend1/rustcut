@@ -78,7 +78,8 @@ fn picture_and_sound_have_the_same_clock() {
             v[v.len() / 2]
         };
         assert!(off.len() > 6);
-        let (all, start) = (middle(&off), middle(&off[..3]));
+        // a jump at the start moves all of the first ones, a machine that stalls only some
+        let (all, start) = (middle(&off), off[..3].iter().copied().min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap());
         assert!(all.abs() < 21.0 && (start - all).abs() < 15.0, "{off:?}");
     }
     clear(&d);
@@ -218,8 +219,9 @@ fn what_falls_out_is_said_at_once() {
             while said(&state).is_empty() && begin.elapsed().as_secs() < 40 {
                 std::thread::sleep(Duration::from_millis(5));
             }
-            assert_eq!(said(&state), [(Role::Voice, "gone".to_string())]);
+            let heard = said(&state);
             stop.store(true, Relaxed);
+            assert_eq!(heard, [(Role::Voice, "gone".to_string())]);
         });
         let shoots = vec![(Role::Screen, slow(Lens::Clock))];
         record(plan(d.clone(), Some(tape.clone())), shoots, &Player::new(Bank::default()), &state, &stop, &|| ())

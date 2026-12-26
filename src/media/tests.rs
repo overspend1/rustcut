@@ -947,7 +947,7 @@ fn an_ffmpeg_that_dies_is_not_the_end_of_the_file() {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
-        let mut s = Stream::open(Spec { w: 640, h: 360, ..spec(&m, Fps { num: 30, den: 1 }) }, 0, 0, 1, true);
+        let mut s = Stream::open(Spec { w: 640, h: 360, ..spec(&m, Fps { num: 30, den: 1 }) }, 0, 0, 1, true, false);
         let right = (0..1800).take_while(|k| s.get(*k, true, |_, _| {}).1).count();
         on.store(false, std::sync::atomic::Ordering::Relaxed);
         assert!(right < 1800, "the last picture stood still, and nobody said so");
