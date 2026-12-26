@@ -441,7 +441,7 @@ fn cards(ed: &mut Editor, ctx: &egui::Context) {
             }
         }
     });
-    ed.templates.open = open && !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    ed.templates.open = open;
     if add {
         ask_file(ed);
     }

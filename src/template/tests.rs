@@ -20,7 +20,7 @@ fn corners(p: &Project, id: Id, t: f64) -> [[f32; 2]; 4] {
     let c = p.clip(id).unwrap();
     let m = p.media_of(c).unwrap();
     let canvas = (p.w as f32, p.h as f32);
-    place(c, t, &[], fit(m.w as f32, m.h as f32, canvas), canvas).corners()
+    place(c, t, &c.poses(t, 0, p.fps), fit(m.w as f32, m.h as f32, canvas), canvas).corners()
 }
 fn near(a: [[f32; 2]; 4], b: [[f32; 2]; 4]) -> bool {
     a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| (a - b).abs() < 1.0)
@@ -34,7 +34,16 @@ fn a_file_of_any_shape_fills_the_place() {
         c.anim(Param::Rotation).keys = vec![key(0, 0.0), key(89, 50.0)];
         c.anim(Param::X).keys = vec![key(0, -0.2), key(89, 0.3)];
     };
-    let cases: [(&str, &dyn Fn(&mut Clip)); 6] = [
+    let zooms = |c: &mut Clip| {
+        c.anim_loop.push(Motion { len: 90, ..Motion::new(MotionKind::SlowIn, Fps { num: 30, den: 1 }) });
+        c.anim_in.push(Motion::new(MotionKind::Pop, Fps { num: 30, den: 1 }));
+    };
+    let cases: [(&str, &dyn Fn(&mut Clip)); 8] = [
+        ("zooms by itself", &zooms),
+        ("cropped at one side and zooms", &|c| {
+            zooms(c);
+            c.anim(Param::CropL).v = 0.3;
+        }),
         ("plain", &|_| {}),
         ("moves", &moves),
         ("cropped at one side", &|c| {
@@ -488,8 +497,23 @@ fn sheet_of_ready() {
         let begin = std::time::Instant::now();
         let file = r.file(gpu.clone()).unwrap();
         println!("{}: {:?}, {} KB", r.name, begin.elapsed(), std::fs::metadata(&file).unwrap().len() / 1024);
-        let all = moving_pictures(&file).unwrap();
-        std::fs::write(format!("shots/ready-{}.png", r.key), all.to_png_bytes().unwrap()).unwrap();
         std::fs::write(format!("shots/ready-{}.wav", r.key), r.song.wav()).unwrap();
+        let hall = dir(&format!("sheet-{}", r.key));
+        let mut p = Template::look(&file).unwrap().unpack(&hall).unwrap();
+        if let Some(from) = std::env::var_os("RUSTCUT_FOOTAGE") {
+            let mut files: Vec<PathBuf> = std::fs::read_dir(from).unwrap().map(|f| f.unwrap().path()).collect();
+            files.sort();
+            let films = files.iter().filter_map(|f| probe(f).ok()).filter(|m| m.video);
+            let ids: Vec<Id> =
+                films.map(|m| (p.id(), m)).collect::<Vec<_>>().into_iter().map(|(id, m)| (p.media.push(Media { id, ..m }), id).1).collect();
+            p.fill_in(&ids.iter().copied().cycle().take(p.openings().len()).collect::<Vec<_>>());
+        }
+        let mut draw = Renderer::new(gpu.clone());
+        for (n, x) in [0.06, 0.25, 0.44, 0.58, 0.75, 0.94].into_iter().enumerate() {
+            let one = picture(&mut draw, &p, (p.duration() as f64 * x) as i64, 640).unwrap();
+            std::fs::write(format!("shots/ready-{}-{n}.png", r.key), one.to_png_bytes().unwrap()).unwrap();
+        }
+        drop(draw);
+        clear(&hall);
     }
 }
