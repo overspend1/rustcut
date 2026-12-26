@@ -209,6 +209,9 @@ msgstr "Рисует: {}"
 msgid "{} processor threads"
 msgstr "Потоков процессора: {}"
 
+msgid "The last crash of rustcut:\n{c}"
+msgstr "Последний сбой rustcut:\n{c}"
+
 msgid "{:.0} GB of memory"
 msgstr "{:.0} ГБ памяти"
 
@@ -632,6 +635,12 @@ msgstr "Robust Video Matting, авторы Lin, Yang, Saleemi и Sengupta"
 
 msgid "Finds people in a video, to take the background away"
 msgstr "Находит людей в видео, чтобы убрать фон"
+
+msgid "The file that listens was damaged and is deleted. Fetch it again"
+msgstr "Файл для распознавания речи повреждён и удалён. Загрузите его ещё раз"
+
+msgid "ffmpeg stood still, the file may be on a drive that is gone"
+msgstr "ffmpeg перестал отвечать. Возможно, диск с этим файлом отключён"
 
 msgid "Another window of rustcut is fetching it"
 msgstr "Это уже загружает другое окно rustcut"
@@ -7013,6 +7022,24 @@ msgstr "Решить позже"
 msgid "Ask again the next time rustcut starts"
 msgstr "Спросить снова при следующем запуске rustcut"
 
+msgid "This project was changed by somebody else"
+msgstr "Этот проект изменил кто-то другой"
+
+msgid "Another computer or program has saved {} since you opened it. Yours is not in that file yet."
+msgstr "Пока проект {} был открыт у вас, его сохранил другой компьютер или программа. Ваших изменений в этом файле ещё нет."
+
+msgid "Saves yours under a new name"
+msgstr "Сохранить ваш вариант под новым именем"
+
+msgid "Replace it with mine"
+msgstr "Заменить моим"
+
+msgid "The other one goes to the older versions of this project"
+msgstr "Чужой вариант останется среди прежних версий этого проекта"
+
+msgid "rustcut hit a bug while saving"
+msgstr "При сохранении в rustcut произошла ошибка"
+
 msgid "Some files are on another computer"
 msgstr "Часть файлов на другом компьютере"
 
@@ -11884,6 +11911,15 @@ msgstr "rustcut постарается работать дальше, но чт�
 msgid "It is best to undo your last change and restart rustcut."
 msgstr "Лучше отменить последнее изменение и перезапустить rustcut."
 
+msgid "rustcut crashed the last time"
+msgstr "В прошлый раз rustcut аварийно завершился"
+
+msgid "Your projects save themselves, so at most the last few seconds are gone."
+msgstr "Проекты сохраняются сами, так что пропасть могли только последние секунды."
+
+msgid "This is what is known about the crash. It has no names, files or folders in it, and helps to find the reason."
+msgstr "Вот что известно о сбое. Здесь нет имён, файлов и папок, а найти причину это поможет."
+
 msgid "Copy error"
 msgstr "Копировать ошибку"
 
@@ -12223,8 +12259,14 @@ msgstr "папка программы неизвестна"
 msgid "The update could not be prepared: {e}"
 msgstr "Не удалось подготовить обновление: {e}"
 
-msgid "The update could not be installed: {e}"
-msgstr "Не удалось установить обновление: {e}"
+msgid "Another window of rustcut has the update already. Close that one, then it goes in"
+msgstr "Обновление уже загружено в другом окне rustcut. Закройте его, и оно установится"
+
+msgid "The downloaded update is gone, somebody has deleted it. Look for updates again in the settings"
+msgstr "Загруженное обновление пропало, кто-то его удалил. Проверьте обновления ещё раз в настройках"
+
+msgid "The update could not be installed: {}"
+msgstr "Не удалось установить обновление: {}"
 
 # ---------- model/sound_effect.rs ----------
 

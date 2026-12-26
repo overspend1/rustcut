@@ -54,4 +54,4 @@ mod workspace;
 pub use actions::Action;
 pub use app::start;
 pub use editor::{Ask, Drop, Editor, Msg, Swap};
-pub use settings::Settings;
+pub use settings::{Settings, config_dir};
