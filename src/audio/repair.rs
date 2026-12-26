@@ -9,7 +9,7 @@ const AROUND: usize = 8;
 const LONG: f64 = 6.0;
 
 /// Change the samples in place. Everything outside the area and half a window around it stays bit for bit.
-pub(super) fn repair(s: &mut [[i16; 2]], r: &Repair) {
+pub(super) fn repair(s: &mut [Frame], r: &Repair) {
     let (from, to) = r.area.time();
     let sr = SR as f64;
     // short sounds need a short window, or the change spreads
@@ -37,12 +37,12 @@ pub(super) fn repair(s: &mut [[i16; 2]], r: &Repair) {
         // a tone reaches into the bins next to its own
         (0..=half).map(|k| own[k.saturating_sub(1)..=(k + 1).min(half)].iter().fold(0f32, |a, b| a.max(*b))).collect()
     };
-    let read = |s: &[[i16; 2]], frame: i64| -> Vec<C> {
+    let read = |s: &[Frame], frame: i64| -> Vec<C> {
         let at = frame * hop as i64 - half as i64;
         let mut a: Vec<C> = window
             .iter()
             .enumerate()
-            .map(|(i, w)| usize::try_from(at + i as i64).ok().and_then(|i| s.get(i)).map_or([0.0; 2], |v| v.map(|v| v as f32 * w)))
+            .map(|(i, w)| usize::try_from(at + i as i64).ok().and_then(|i| s.get(i)).map_or([0.0; 2], |v| v.map(|v| v * w)))
             .collect();
         fft.run(&mut a);
         a
@@ -76,7 +76,7 @@ pub(super) fn repair(s: &mut [[i16; 2]], r: &Repair) {
         let at = frame * hop as i64 - half as i64;
         for (i, d) in diff[..done].iter().enumerate() {
             if let Some(v) = usize::try_from(at + i as i64).ok().and_then(|i| s.get_mut(i)) {
-                *v = [0, 1].map(|c| (v[c] as f32 + d[c]).round() as i16);
+                *v = [0, 1].map(|c| v[c] + d[c]);
             }
         }
         diff.copy_within(done.min(n - 1).., 0);

@@ -1,4 +1,5 @@
 //! Fourier transform, and what the tools that look into sounds share.
+use crate::audio::Frame;
 use crate::model::SR;
 use std::f64::consts::TAU;
 
@@ -65,8 +66,8 @@ pub fn hann(n: usize) -> Vec<f32> {
 }
 
 /// both channels as one, 0 where the sound has not started or is over
-pub fn mono(s: &[[i16; 2]], i: i64) -> f32 {
-    usize::try_from(i).ok().and_then(|i| s.get(i)).map_or(0.0, |v| (v[0] as f32 + v[1] as f32) / 65536.0)
+pub fn mono(s: &[Frame], i: i64) -> f32 {
+    usize::try_from(i).ok().and_then(|i| s.get(i)).map_or(0.0, |v| (v[0] + v[1]) / 2.0)
 }
 
 /// The strength of every frequency around a sample. A full scale sine gives 1 in its bin.
@@ -110,7 +111,7 @@ pub fn each<T: Send>(count: usize, size: usize, make: impl Fn(&mut Looker, usize
 
 /// A stretch of sound as a picture: one byte per pixel for -96 to 0 dB, high tones at the top, evenly spaced for
 /// the ear. `time` in seconds, `hz` from the lowest to the highest tone.
-pub fn spectrogram(s: &[[i16; 2]], time: (f64, f64), hz: (f32, f32), w: usize, h: usize) -> Vec<u8> {
+pub fn spectrogram(s: &[Frame], time: (f64, f64), hz: (f32, f32), w: usize, h: usize) -> Vec<u8> {
     let step = (time.1 - time.0) / w.max(1) as f64 * SR as f64;
     let size = match step {
         s if s < 60.0 => 1024,

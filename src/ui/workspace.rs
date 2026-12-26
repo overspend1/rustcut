@@ -234,7 +234,6 @@ struct Panes<'a> {
     arranging: bool,
 }
 
-/// what the menu of a page wants
 enum Change {
     Copy,
     Move(usize),
@@ -344,7 +343,6 @@ impl Workspace {
         let id = tree.tiles.find_pane(&panel).unwrap();
         tree.tiles.set_visible(id, false);
     }
-    /// `below` in one place with `front`, which is seen.
     #[cfg(test)]
     pub fn stacked(below: Panel, front: Panel) -> Workspace {
         let mut w = Workspace::default();
@@ -404,7 +402,7 @@ impl Workspace {
         }
     }
 
-    /// A command wants to show a panel: the microphone and the steps beside the details, a file beside the player, what follows the time at the timeline.
+    /// Shows a panel, placed beside the details, the library or the timeline, whichever it goes with.
     pub fn open(&mut self, panel: Panel) {
         let tree = self.tree();
         if tree.tiles.find_pane(&panel).is_none() {
@@ -438,7 +436,6 @@ impl Workspace {
         if below { add(tree, Panel::Mixer, Panel::Details, None) } else { add(tree, Panel::Mixer, Panel::Timeline, Some(0.6)) }
     }
 
-    /// page buttons in the top bar
     pub fn pages(&mut self, ui: &mut Ui) {
         let mut change = None;
         for i in 0..self.tabs.len() {
@@ -559,7 +556,6 @@ impl Workspace {
             if ui.checkbox(&mut on, name).changed() {
                 match id {
                     Some(id) => tree.tiles.set_visible(id, on),
-                    // from there it can be dragged
                     None => match panel {
                         Panel::Captions | Panel::Template => add(tree, panel, Panel::Library, None),
                         Panel::Scopes => add(tree, panel, Panel::Library, Some(0.45)),
@@ -591,7 +587,6 @@ impl Workspace {
 
 /// A panel too narrow for its rows can be moved sideways, nothing is cut off for good.
 fn at_least(ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)) {
-    // the rows, and the bar beside them that scrolls
     let least = inspector::NARROW + inspector::BAR;
     if ui.available_width() >= least {
         return add(ui);
@@ -684,7 +679,6 @@ fn pages() {
     let has = |w: &mut Workspace, p: Panel| w.tree().tiles.find_pane(&p).is_some();
     let mut w = Workspace::default();
     let cut = [Panel::Library, Panel::Player, Panel::Details, Panel::Timeline];
-    // what was changed on the first page is there on those that only add a panel
     assert!(cut.iter().all(|p| has(&mut w, *p)));
     let library = w.tree().tiles.find_pane(&Panel::Library).unwrap();
     w.tree().tiles.set_visible(library, false);
@@ -692,13 +686,12 @@ fn pages() {
         w.at = i;
         assert!(has(&mut w, new) && cut.iter().all(|p| has(&mut w, *p)), "{new:?}");
         if i == 4 {
-            continue; // the scopes go below the library, so that one is needed
+            continue;
         }
         assert!(!w.tree().is_visible(library));
         let mixer = w.tree().tiles.find_pane(&new).unwrap();
         assert!(w.tree().active_tiles().contains(&mixer) || i == 2);
     }
-    // the mixer goes down and back, nothing gets lost on the way
     let place = |w: &mut Workspace| {
         let t = &w.tree().tiles;
         let around = t.parent_of(t.find_pane(&Panel::Mixer).unwrap()).unwrap();
@@ -709,7 +702,6 @@ fn pages() {
         w.move_mixer();
         assert!(cut.iter().all(|p| has(&mut w, *p)));
     }
-    // a copy is a page of its own
     w.change(3, Change::Copy);
     assert_eq!((w.at, w.tabs.len()), (4, 6));
     assert!(w.tabs[3].tree.as_ref().unwrap().id() != w.tabs[4].tree.as_ref().unwrap().id());
@@ -717,7 +709,6 @@ fn pages() {
     assert_eq!((w.at, w.tabs[3].base), (3, None));
     let mut w: Workspace = serde_json::from_slice(&serde_json::to_vec(&w).unwrap()).unwrap();
     assert!((w.at, w.tabs.len()) == (3, 6) && has(&mut w, Panel::Mixer));
-    // somebody who never had the page Colour gets it once, behind the others and in front of nothing they work with
     let mut old = serde_json::to_value(&w).unwrap();
     old.as_object_mut().unwrap().remove("known");
     old["tabs"].as_array_mut().unwrap().retain(|t| t["base"] != "Colour");
@@ -726,7 +717,6 @@ fn pages() {
     new.change(5, Change::Remove);
     let again = Workspace::read(&serde_json::to_vec(&new).unwrap());
     assert_eq!((again.at, again.tabs.len()), (3, 5));
-    // a panel or a page of a newer version costs only the page it is on
     let mut odd = serde_json::to_value(&w).unwrap();
     let mine = odd["tabs"].as_array().unwrap().iter().position(|t| t["base"] == "Sound").unwrap();
     odd["tabs"][0]["tree"] = serde_json::from_str(&odd["tabs"][0]["tree"].to_string().replace("\"Timeline\"", "\"Hologram\"")).unwrap();
@@ -735,7 +725,6 @@ fn pages() {
     let read = Workspace::read(odd.to_string().as_bytes());
     assert_eq!((read.tabs.len(), &read.tabs[0].name[..], read.tabs[0].tree.is_none(), read.tabs[mine].base), (6, "Mine", true, None));
     assert!(read.tabs[3].tree.as_ref() == w.tabs[3].tree.as_ref() && read.tabs[3].tree.is_some());
-    // the last page stays
     (0..9).for_each(|_| w.change(0, Change::Remove));
     assert!(w.tabs.len() == 1 && !w.tree().is_empty());
 }
@@ -756,7 +745,6 @@ fn a_page_with_one_more_panel_shows_it_also_behind_captions() {
     let host = t.parent_of(t.find_pane(&Panel::Library).unwrap()).unwrap();
     let names: Vec<String> = t.get_container(host).unwrap().children().map(|c| title(t, *c)).collect();
     assert_eq!(names.iter().map(|n| &n[..]).collect::<BTreeSet<_>>(), ["Captions", "Library"].into());
-    // one more goes beside them, not into a row of tabs inside of one
     w.open(Panel::Source);
     let t = &w.tree().tiles;
     assert_eq!(t.parent_of(t.find_pane(&Panel::Source).unwrap()), Some(host));

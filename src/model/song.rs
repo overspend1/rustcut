@@ -55,9 +55,8 @@ impl Project {
         all
     }
 
-    /// Play another song in this clip, or the same one from another bar. What lies on a beat of the old one lies on the same beat
-    /// of the new one afterwards, and everything between them goes along. False when one of them has no beats: then only the
-    /// song is another one.
+    /// Play another song in this clip, or the same one from another bar. Beats of the old one stay on the same beats of the new one.
+    /// False when one of them has no beats: then only the song is another one.
     pub fn change_song(&mut self, id: Id, media: Id, bar: usize) -> Result<bool, String> {
         let m = self.media(media).ok_or(t!("this file is not in the project"))?.clone();
         if !m.audio {
@@ -69,7 +68,6 @@ impl Project {
         let mut beats = m.beats.clone();
         let old_bar = old.iter().position(|b| b.1).unwrap_or(0);
         let old = Walk::new(old.iter().map(|b| c.start as f64 + b.0).collect());
-        // twice as fast or half as fast is the same to an ear, and a video that is twice as long is another one
         let far = |b: &Beats, old: &Walk| 60.0 / b.bpm().unwrap_or(120.0) * fps.f64() / old.gap;
         let start = beats.bars().get(bar).map_or(0.0, |i| beats.at[*i]);
         if let Some(old) = &old {
@@ -120,8 +118,7 @@ impl Project {
         Ok(true)
     }
 
-    /// Every moment of the timeline goes where `f` says, the clip `but` stays as it is. Pictures get longer or shorter with that,
-    /// short sounds only begin at another time.
+    /// Every moment of the timeline goes where `f` says, the clip `but` stays as it is.
     fn move_moments(&mut self, f: &dyn Fn(i64) -> i64, but: Id) {
         let fps = self.fps;
         let mut again = vec![];

@@ -500,7 +500,7 @@ fn ready(bank: &Bank, m: Media, fps: Fps) -> Result<(Arc<Project>, Vec<u8>), Str
     let c = p.tracks.iter().flat_map(|t| &t.clips).next().ok_or(t!("This sound is empty"))?;
     let pcm = bank.sound(&p, &m, c, true).ok_or(t!("This sound can not be read"))?;
     let n = pcm.peaks.len();
-    let bars = (0..BARS).map(|i| pcm.peaks[i * n / BARS..((i + 1) * n).div_ceil(BARS)].iter().max().copied().unwrap_or(0)).collect();
+    let bars = (0..BARS).map(|i| (pcm.loudest(i * n / BARS..((i + 1) * n).div_ceil(BARS)) * 255.0) as u8).collect();
     Ok((Arc::new(p), bars))
 }
 

@@ -24,7 +24,6 @@ const COLOURS: [[u8; 3]; 5] = [[200, 100, 50], [60, 150, 70], [50, 70, 160], [18
 const NEAR: u8 = 5;
 /// the same, stored once more by an export
 const TWICE: u8 = 7;
-/// how loud the right side is next to the left
 const RIGHT: f32 = 0.5;
 /// seconds, how exactly 40 ms of a tone say where they are after AAC
 const HEARD: f64 = 0.004;
@@ -484,7 +483,6 @@ impl Desk {
         }
     }
 
-    /// The parade of the picture drawn last has a line for the colour of the second, in each of its three parts.
     fn scopes(&mut self, scopes: &Scopes, r: &mut Renderer, what: &str, want: [u8; 3]) {
         let (w, h) = Scope::Parade.size();
         let chart = Scopes::chart(&self.gpu, Scope::Parade, (w, h));
@@ -546,7 +544,6 @@ impl Desk {
         }
     }
 
-    /// The small pictures on the clips and in the media bin, once the window had time to make them.
     fn small_pictures(&mut self, film: &Film, case: &Case) {
         const SCALE: f32 = 4.0;
         let mut ed = Editor::new(egui::Context::default(), Renderer::new(self.gpu.clone()));
@@ -582,7 +579,6 @@ impl Desk {
                 let rect = Rect::from_min_size(Pos2::ZERO, vec2(160.0, 90.0));
                 let (meshes, new) = self.drawn(&ed.ctx, |paint| library::media::picture(&ed, paint, rect, &film.m, at));
                 all.extend(new);
-                // asked for from the last whole frame of the project on
                 let secs = at.unwrap_or(0.1) as f64 * film.m.dur;
                 let (seen, want) =
                     (small_sights(&meshes, &all), film.number(secs - 1.0 / case.p.fps.f64())..=film.number(secs + film.m.dur / 160.0));
@@ -607,7 +603,6 @@ impl Desk {
 
 const THIRTY: Fps = Fps { num: 30, den: 1 };
 
-/// all of these files, each with a clip that is trimmed at both ends
 fn files(name: &str, recipes: &[Recipe]) {
     let d = dir(name);
     let mut desk = Desk::new();
@@ -718,7 +713,6 @@ fn files_with_unusual_sound() {
     );
 }
 
-/// The trimmed clip after something was done to it. `change` does the same to the project and to its pieces.
 fn changed(film: &Film, name: &str, fps: Fps, change: impl FnOnce(&mut Project, Id, &mut Vec<Piece>)) -> Case {
     let (mut case, id) = trimmed(film, fps);
     change(&mut case.p, id, &mut case.pieces);

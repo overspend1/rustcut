@@ -40,10 +40,9 @@ struct Slot {
     n: usize,
     /// None while it is made
     got: Option<Result<Arc<Pcm>, String>>,
-    /// what makes it, until that begins
     job: Option<Job>,
     turn: Turn,
-    /// when somebody last wanted to hear it or stood waiting for it, and when it was last wanted for the screen
+    /// last time each of HEARD and SEEN wanted it
     wanted: [Option<Instant>; 2],
     /// it is the mix of a timeline
     line: bool,
@@ -65,7 +64,6 @@ fn seats() -> usize {
     std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 8)
 }
 
-/// One of the seats, for a sound that is being made.
 pub(super) struct Seat {
     pub bank: Bank,
     key: Key,
@@ -89,8 +87,7 @@ impl Seat {
     }
 }
 
-/// Decoded sounds by file and what was done to them, made in the background. The sound of a compound clip is the mix of its
-/// timeline. Its path changes with everything one can hear in there, so an export never gets an older one.
+/// Decoded sounds by file and what was done to them, made in the background. A compound clip's sound is the mix of its timeline.
 #[derive(Clone, Default)]
 pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar)>);
 
@@ -170,7 +167,6 @@ impl Bank {
     /// Free seats go to what is heard or waited for, then to what is on screen, then to whoever asked first.
     fn hire(&self, slots: &mut HashMap<Key, Slot>) {
         while slots.values().filter(|s| s.turn == Turn::Works).count() < seats() {
-            // whoever still wants it asks again with every picture
             let late = |t: Option<Instant>| t.is_none_or(|t| t.elapsed() > Duration::from_secs(1));
             let next = slots.iter_mut().filter(|s| s.1.turn == Turn::Waits).min_by_key(|(_, s)| (s.wanted.map(late), s.n));
             let Some((key, s)) = next else { return };
@@ -198,8 +194,7 @@ impl Bank {
         self.0.0.lock().unwrap().get(&(m.path.clone(), how))?.got.as_ref()?.as_ref().ok().cloned()
     }
 
-    /// Forget the sound of all other files, also those that wait for their turn, except what is being made and what an export still holds. It stays in the cache on
-    /// the disk.
+    /// Forget the sound of all other files, except what is being made or an export still holds. It stays in the disk cache.
     pub fn keep_only(&self, files: &BTreeSet<&Path>) {
         self.0.0.lock().unwrap().retain(|k, s| {
             let used = match &s.got {
@@ -226,7 +221,7 @@ impl Bank {
         new.collect()
     }
 
-    /// Block until every sound the project uses is there. As long as somebody holds them they stay.
+    /// Block until every sound the project uses is there.
     pub fn wait_all(&self, p: &Project, stop: &AtomicBool) -> Result<Vec<Arc<Pcm>>, String> {
         let mut all = vec![];
         let mut lines = vec![];
@@ -239,7 +234,6 @@ impl Bank {
                 }
             }
         }
-        // who is lowered listens to the voices in compound clips alone
         let mut by: Vec<&Vec<Id>> = p.strips().map(|t| &t.duck.by).filter(|by| !by.is_empty()).collect();
         by.dedup();
         for (m, by) in lines.iter().flat_map(|m| by.iter().map(move |by| (m, by))) {
@@ -253,7 +247,7 @@ impl Bank {
     fn wait(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], stop: &AtomicBool) -> Result<Arc<Pcm>, String> {
         let key = (m.path.clone(), how);
         while !stop.load(Ordering::Relaxed) {
-            // Again every time: one that nobody holds yet can be forgotten before we see that it is there.
+            // again every time: an unheld one can be forgotten before we see it
             if let Some(pcm) = self.start(p, m, how, repairs) {
                 return Ok(pcm);
             }
@@ -289,7 +283,6 @@ fn a_few_at_a_time_and_what_is_heard_goes_first() {
     }
     let others = (0..all.len()).filter(|i| begun(media(*i))).count();
     assert!(others <= seats() * 3, "{others} of {} went before it", all.len());
-    // another project is open: nobody needs what has not begun, and what somebody still waits for comes all the same
     let q = p.clone();
     let (some, waits) = (q.media(all[all.len() - 2]).unwrap().clone(), bank.clone());
     let hand = std::thread::spawn(move || waits.wait(&q, &some, Heard::plain(), &[], &AtomicBool::new(false)).is_ok());

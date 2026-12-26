@@ -43,13 +43,11 @@ fn ready(ed: &mut Editor, ui: &Ui, kinds: impl Iterator<Item = &'static EffectKi
     ready
 }
 
-/// The parts of a tab in one row: name, sign where there is no room for it, and what is there. Says which one is open, and
-/// whether that was just chosen.
+/// The parts of a tab in rows: names where there is room, signs otherwise. Returns the open one and whether it was just chosen.
 fn choose(ui: &mut Ui, id: &str, parts: &[(&str, &str, &str)]) -> (usize, bool) {
     let id = egui::Id::unique(id);
     let open: usize = ui.data(|d| d.get_temp(id)).unwrap_or(0);
     let wide = ui.available_width() - 4.0;
-    // words say more than signs, so they get a second row before they go
     let one = wide >= 60.0 * parts.len() as f32;
     let per = if one { parts.len() } else { parts.len().div_ceil(2) };
     let words = wide >= 60.0 * per as f32;
@@ -77,7 +75,6 @@ fn tab() -> egui::Id {
     egui::Id::unique("library tab")
 }
 
-/// the name of the tab that is open
 pub fn at(ctx: &egui::Context) -> &'static str {
     TABS[ctx.data(|d| d.get_temp(tab())).unwrap_or(0)].0
 }
@@ -85,7 +82,6 @@ pub fn at(ctx: &egui::Context) -> &'static str {
 pub fn open_first(ctx: &egui::Context, name: &str) {
     ["texts", "sound"].into_iter().for_each(|parts| go_to(ctx, name, parts, 0));
 }
-/// this tab, at one of its parts
 pub fn open_part(ctx: &egui::Context, name: &str, parts: &str, part: usize) {
     go_to(ctx, name, parts, part);
 }
@@ -146,8 +142,6 @@ mod tests {
         crate::lang::speak("en");
     }
 
-    /// A name that ends in dots says nothing. A card is never narrower than this. Languages with longer words get smaller letters
-    /// where they need them, and more room beside the sliders.
     #[test]
     fn names_fit_under_their_cards() {
         for lang in &crate::lang::ALL {
@@ -164,7 +158,6 @@ mod tests {
             let all = layouts.chain(effects).chain(visuals).chain(materials).chain(space).map(|n| (n, 104.0));
             let long: Vec<_> = all.chain(SHAPE_PRESETS.iter().map(|s| (s.name, 88.0))).filter(|(n, w)| wide(n) > *w).collect();
             assert!(long.is_empty(), "{}: {long:?}", lang.code);
-            // and next to their sliders
             let kinds = EffectKind::all().chain(TransKind::all().map(|k| &k.look)).chain(&SHAPES);
             let label = crate::ui::inspector::row::label(300.0);
             let long: Vec<_> = kinds.flat_map(|k| k.values).filter(|v| wide(v.name) > label).map(|v| v.name).collect();

@@ -1,3 +1,4 @@
+//! One clip decoded by an ffmpeg that writes its pictures to a pipe, read ahead of the player.
 use crate::lock::Mutex;
 use crate::media::*;
 use std::io::{BufReader, Read};
@@ -40,7 +41,6 @@ pub struct Stream {
     /// Looks for the last frame of the source, for a place somewhere behind its end.
     pub(super) tail: bool,
     pub(crate) opened: Instant,
-    /// somebody waits for it, so it tells how long opening takes
     pub(super) asked: bool,
     pub used: Instant,
     /// the picture of the player that wanted it last, see `Pool::thin_out`
@@ -82,7 +82,6 @@ impl Stream {
                     wanted = out(Arc::new(Frame { w: s.w, h: s.h, rgba: s.alpha, data }));
                 }
                 let Some(mut c) = slot.lock().unwrap().take() else { return (got, true) };
-                // it closed its output, so it is about to end
                 let closed = Instant::now();
                 while wanted && !stopped.load(Ordering::Relaxed) && closed.elapsed() < Duration::from_secs(10) {
                     match c.try_wait() {
@@ -104,8 +103,7 @@ impl Stream {
                     card == Some(true)
                 };
                 let (mut got, mut good) = run(first, count, hwaccel, out);
-                // The graphics card gave up: the processor goes on from there. It gave up too: a busy computer may have no
-                // room for one more program just now, and what is missing would be black in a finished video.
+                // the processor takes over when the card gives up, the pauses keep a busy computer from leaving black
                 for (n, pause) in [0, 100, 600].into_iter().enumerate().skip(!hwaccel as usize) {
                     if good || count.is_some_and(|n| got >= n) || stopped.load(Ordering::Relaxed) {
                         break;
@@ -125,8 +123,7 @@ impl Stream {
             };
             match s.reverse {
                 Some(len) if !s.hold => {
-                    // Decode a piece forward, hand it out backwards, step to the piece before it. Another
-                    // thread hands out, so the next piece is ready when this one is used up.
+                    // decodes a piece forward and hands it out backwards, another thread hands out so the next is ready in time
                     let (pieces, done) = sync_channel::<Vec<Arc<Frame>>>(0);
                     std::thread::spawn(move || done.into_iter().flat_map(|p| p.into_iter().rev()).all(|f| tx.send(f).is_ok()));
                     let second = s.fps.f64().ceil() as i64;

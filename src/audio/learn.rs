@@ -98,9 +98,7 @@ fn highest(p: &Project, bank: &Bank, at: i64, len: i64) -> f32 {
         let Some(pcm) = p.media_of(c).and_then(|m| bank.sound(p, m, c, true)) else { continue };
         let place = |f: f64| (c.moment((f - c.start as f64).clamp(0.0, c.len as f64), p.fps) * SR as f64 / PEAK as f64).max(0.0) as usize;
         let (x, y) = (place(from), place(to));
-        let (x, y) = (x.min(y), x.max(y).min(pcm.peaks.len().saturating_sub(1)));
-        let own = pcm.peaks.get(x..=y).and_then(|v| v.iter().max()).copied().unwrap_or(0);
-        top = top.max(own as f32 * from_db(c.gain));
+        top = top.max(pcm.loudest(x.min(y)..x.max(y) + 1) * from_db(c.gain));
     }
     top
 }

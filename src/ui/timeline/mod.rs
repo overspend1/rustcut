@@ -26,7 +26,6 @@ const STRIP: f32 = 25.0;
 const RULER: f32 = 26.0;
 /// room above and below the tracks, a clip dropped there gets a new track
 const SPACE: f32 = 30.0;
-/// between the video and the audio tracks
 const GAP: f32 = 6.0;
 /// how much taller the main track is than its height says
 const MAIN: f32 = 20.0;
@@ -47,20 +46,17 @@ struct View {
     /// how long everything was when no button was down the last time, and whether all of it was in view
     all: (i64, bool),
     drag: Option<Drag>,
-    /// where the snap line goes
     snap: Option<i64>,
     /// what was selected one frame ago
     sel: BTreeSet<Id>,
     /// `Lanes::tall` one frame ago
     tall: Option<usize>,
-    /// clip under the mouse
     hover: Option<Id>,
     /// clip that gets the effect that is held over it
     target: Option<Id>,
     /// clip the right click menu was opened on, and the keyframe
     menu: Option<Id>,
     menu_key: Option<i64>,
-    /// track and frame it was opened at
     menu_at: Option<(usize, i64)>,
     rename: Option<(usize, String)>,
     /// marker that is being edited, where, and whether its name still has to take the keyboard
@@ -133,14 +129,12 @@ impl Lanes {
     }
 }
 
-/// one track on the screen
 struct Row {
     t: usize,
     top: f32,
     bottom: f32,
 }
 
-/// Tracks, clips, ruler and playhead.
 pub fn show(ed: &mut Editor, ui: &mut egui::Ui) {
     egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| inside(ed, ui));
 }
@@ -195,8 +189,7 @@ fn inside(ed: &mut Editor, ui: &mut egui::Ui) {
     ui.data_mut(|d| d.insert_temp(id, v));
 }
 
-/// A 3D scene brings five tracks at once, and nothing else says that there are more than one sees. A button at the end of the
-/// heads counts those with something on them and goes there.
+/// Counts the tracks out of view above and below. A button at the end of the heads goes to them.
 fn out_of_sight(ed: &Editor, v: &mut View, l: &Lanes, ui: &mut egui::Ui, heads: Rect) {
     let rows = l.rows(&ed.p);
     let full = |r: &&Row| !ed.p.tracks[r.t].clips.is_empty();
@@ -256,7 +249,6 @@ fn toolbar(ed: &mut Editor, ui: &mut egui::Ui) {
     let count = (left.len() + right.len()) as i32;
     let room = room.min(count);
     let gap = |ui: &mut egui::Ui| ui.add_space(if room == count { 14.0 } else { 0.0 });
-    // what everybody looks for first has its word on it, the others have to do with their signs
     let words = ui.available_width() > (count + 4) as f32 * WIDE;
     let button = |ed: &mut Editor, ui: &mut egui::Ui, (a, icon, order, on, lit): (Action, &str, i32, bool, Option<bool>)| {
         if order < room {
@@ -401,7 +393,6 @@ fn navigate(ed: &mut Editor, v: &mut View, ui: &egui::Ui, all: Rect, rect: Rect)
     v.dropped = false;
     if v.tall != lanes.tall {
         v.tall = lanes.tall;
-        // it has just grown
         for r in rows.iter().filter(|r| v.tall == Some(r.t)) {
             v.y = v.y.max(r.bottom + 4.0 - rect.bottom()).min(r.top - 4.0 - rect.top());
         }
@@ -441,7 +432,6 @@ fn behind_the_end(p: &Project, paint: &egui::Painter, rect: Rect, x: impl Fn(i64
     }
 }
 
-/// lines and boxes on top of the clips
 fn overlay(ed: &Editor, v: &View, l: &Lanes, ui: &egui::Ui, ruler: Rect) {
     let paint = ui.painter().with_clip_rect(l.rect);
     let y = l.rect.y_range();

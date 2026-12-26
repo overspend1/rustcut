@@ -17,12 +17,12 @@ const JOINT: usize = 480;
 const EDGE: usize = 128;
 
 /// The quiet moments of a recording, those closest to sample `near` first.
-fn quiet(s: &[[i16; 2]], near: usize) -> Vec<Vec<Frame>> {
+fn quiet(s: &[Frame], near: usize) -> Vec<Vec<Frame>> {
     let first = near.saturating_sub(NEAR).min(s.len()) / BLOCK;
     let last = (near + NEAR).min(s.len()) / BLOCK;
     let level = |k: usize| {
         let part = &s[k * BLOCK..(k + 1) * BLOCK];
-        let sum: f64 = part.iter().flatten().map(|v| (*v as f64 / 32768.0).powi(2)).sum();
+        let sum: f64 = part.iter().flatten().map(|v| (*v as f64).powi(2)).sum();
         10.0 * (sum / (2 * BLOCK) as f64).max(1e-14).log10()
     };
     let levels: Vec<f64> = (first..last).map(level).collect();
@@ -50,7 +50,7 @@ fn quiet(s: &[[i16; 2]], near: usize) -> Vec<Vec<Frame>> {
         left -= (b - a) as i64;
         left + (b - a) as i64 > 0
     });
-    some.map(|(a, b)| s[a..b].iter().map(|v| v.map(|v| v as f32 / 32768.0)).collect()).collect()
+    some.map(|(a, b)| s[a..b].to_vec()).collect()
 }
 
 /// Noise as long as wanted: the spectrum of these pieces with random phases, the same on both sides.
@@ -128,7 +128,7 @@ fn end_of(p: &Project, c: &Clip, pcm: &Pcm, start: bool) -> Option<Vec<Frame>> {
         return None;
     }
     let at = (c.moment(if start { 0.0 } else { c.len as f64 }, p.fps) * SR as f64).round() as i64;
-    let get = |i: i64| usize::try_from(i).ok().and_then(|i| pcm.samples().get(i)).map_or([0.0; 2], |v| v.map(|v| v as f32 / 32768.0));
+    let get = |i: i64| usize::try_from(i).ok().and_then(|i| pcm.samples().get(i)).copied().unwrap_or_default();
     Some((0..1024).map(|k| get(if start { at + 1023 - k } else { at - 1024 + k })).collect())
 }
 

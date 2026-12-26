@@ -24,7 +24,6 @@ pub struct State {
     pub alike: Option<crate::ui::alike::Search>,
 }
 
-/// someone is tapping along
 struct Taps {
     media: Id,
     sound: u8,
@@ -33,7 +32,6 @@ struct Taps {
     last: Instant,
 }
 
-/// recordings that were put next to each other
 struct Lined {
     before: Arc<Project>,
     after: Arc<Project>,
@@ -43,7 +41,6 @@ struct Lined {
     found: Vec<(Id, String, Result<Match, Lost>)>,
 }
 
-/// a song that is being fitted to a length
 struct Fit {
     before: Arc<Project>,
     /// what this window made of it, None as long as it waits for the beats
@@ -101,7 +98,6 @@ impl Editor {
             }
             Action::CutBeats | Action::CutBeats2 | Action::CutBeats4 | Action::PlaceBeats | Action::PlaceBeats2 | Action::PlaceBeats4 => {
                 if self.p.beat_frames(&ids, 1).is_empty() {
-                    // look for them first, then do it
                     let songs: Vec<Clip> =
                         self.songs().into_iter().filter(|c| self.p.media_of(c).is_some_and(|m| m.beats.at.is_empty())).collect();
                     match songs.is_empty() {
@@ -153,7 +149,6 @@ impl Editor {
             let head = self.head();
             let tracks = p.tracks.iter().filter(|t| t.kind == TrackKind::Audio && p.hears(t));
             let near = tracks.flat_map(|t| &t.clips).filter(has).filter(|c| p.sounds(c));
-            // the one at the playhead, or the closest
             let song = near.min_by_key(|c| (c.start - head).max(head - c.end() + 1).max(0));
             if let Some(song) = song {
                 return vec![song.clone()];
@@ -283,8 +278,6 @@ impl Editor {
         });
     }
 
-    // recordings of the same moment
-
     fn line_up(&mut self) {
         let p = self.p.clone();
         let mut clips: Vec<&Clip> = vec![];
@@ -340,8 +333,6 @@ impl Editor {
         self.p = l.after.clone();
     }
 
-    // a song with another length
-
     fn fit(&mut self) {
         let Some(c) = self.songs().into_iter().find(|c| self.p.find(c.id).is_some_and(|(t, _)| self.p.tracks[t].kind == TrackKind::Audio))
         else {
@@ -372,6 +363,11 @@ impl Editor {
                 ed.refit();
             });
         }
+    }
+
+    /// Closes the window that fits music, what it has done stays.
+    pub fn close_fit(&mut self) {
+        self.music.fit = None;
     }
 
     fn refit(&mut self) {
@@ -419,7 +415,6 @@ impl Editor {
 
 const NO_MUSIC: &str = "Select the music first, or move the playhead over it";
 
-/// the windows that show what was found
 pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     lined(ed, ctx);
     fitted(ed, ctx);
@@ -505,7 +500,7 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
     }
     let (mut open, mut want, mut exact) = (true, f.want, f.exact);
     let own = f.before.clip(f.clip).map_or(0.0, |c| ed.p.fps.secs(c.len));
-    let (busy, result) = (f.busy || f.result.is_none(), f.result.clone());
+    let (busy, result, asked) = (f.busy || f.result.is_none(), f.result.clone(), f.turn > 1);
     window(ctx, "Fit the music", "fit music", &mut open, 340.0, None, |ui| {
         ui.weak(tf!("It is {} long. The beginning and the end stay, in between it jumps where it sounds alike.", clock(own)));
         ui.add_space(6.0);
@@ -522,7 +517,7 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
         ui.checkbox(&mut exact, t!("Exactly this long"))
             .on_hover_text(t!("Jumps are whole beats. The rest is made up by up to 2% more or less speed"));
         ui.add_space(4.0);
-        answer(ui, busy, &result);
+        answer(ui, busy, &result, asked);
         ui.add_space(4.0);
         ui.weak(t!("The cuts are normal cuts, you can move them."));
     });
@@ -538,7 +533,8 @@ fn fitted(ed: &mut Editor, ctx: &egui::Context) {
     }
 }
 
-fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), String>>) {
+/// What came out. That something does not work is only a warning once somebody has `asked` for a length of their own.
+fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), String>>, asked: bool) {
     match result {
         _ if busy => drop(ui.weak(t!("Listening to it"))),
         Some(Ok((secs, joints, alike))) => {
@@ -555,7 +551,7 @@ fn answer(ui: &mut Ui, busy: bool, result: &Option<Result<(f64, usize, f32), Str
             let (now, tenth) = (clock(*secs), (secs.fract() * 10.0).floor());
             ui.label(tf!("Now {}. {cuts}.", format!("{now}{}{tenth:.0}", crate::lang::now().point)));
         }
-        Some(Err(e)) => drop(ui.label(RichText::new(e).color(theme::KEY))),
+        Some(Err(e)) => drop(ui.label(RichText::new(e).color(if asked { theme::KEY } else { theme::DIM }))),
         None => {}
     }
 }
@@ -568,7 +564,6 @@ fn time(s: &str) -> Option<f64> {
     }
 }
 
-/// the beats of one file in the details panel
 pub fn details(ed: &mut Editor, ui: &mut Ui, m: &Media) {
     let button = |ed: &mut Editor, ui: &mut Ui, a: Action, name: &str| {
         let t = tip(ed, a);
@@ -614,14 +609,11 @@ fn lengths_can_be_typed_as_time() {
     assert_eq!(["1:30", "45", "0:07.5", "60+5"].map(time), [90.0, 45.0, 7.5, 65.0].map(Some));
 }
 
-/// Its window stays open while one goes on working, and the answer comes late.
 #[test]
 fn a_song_is_only_fitted_where_it_was_asked_for() {
     use crate::render::{Gpu, Renderer};
     let d = crate::media::tests::dir("fitaway");
     let f = d.join("song.wav");
-    // a drum on every beat, another one on every bar. One even tone is alike everywhere but for rounding, and then every
-    // processor chooses something else
     let drums = "aevalsrc='0.6*sin(2*PI*80*t)*exp(-8*mod(t,0.5))+0.3*sin(2*PI*(300+20*floor(t/2))*t)*exp(-12*mod(t,2))':d=40:s=48000";
     crate::media::tests::make(&["-f", "lavfi", "-i", drums], &f);
     let mut p = Project::default();
@@ -652,7 +644,6 @@ fn a_song_is_only_fitted_where_it_was_asked_for() {
     let f = ed.music.fit.as_ref();
     let said = f.map(|f| (f.busy, f.result.as_ref().map(|r| r.as_ref().map(|r| r.1).map_err(|e| e.clone()))));
     assert!(ed.p.tracks[1].clips.len() > 1, "it works where nothing happened meanwhile: {said:?}");
-    // the window stays also when there are several timelines, or one could not try another length
     ask(&mut ed);
     ed.music.fit = None;
     ed.edit().new_line();
@@ -662,7 +653,6 @@ fn a_song_is_only_fitted_where_it_was_asked_for() {
     ed.refit();
     answer(&mut ed);
     assert!(ed.music.fit.as_ref().unwrap().after.as_ref().unwrap() == &ed.p);
-    // another project is opened, another timeline, or the clip is moved
     ask(&mut ed);
     ed.replace_project(Project { w: 640, ..Default::default() }, None);
     answer(&mut ed);

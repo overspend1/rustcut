@@ -290,7 +290,7 @@ fn bar(ed: &mut Editor, ui: &mut Ui, c: &Clip, t: &Trace) {
     if let Some(p) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on() || r.clicked()) {
         go = Some(frame(p.x));
     }
-    r.on_hover_text(t!("How sure it was: orange is good, yellow is worth a look, red was not seen"));
+    r.on_hover_text(t!("How sure it was: green is good, yellow is worth a look, red was not seen"));
     if let Some(k) = go {
         ed.scrub(c.start + k);
     }

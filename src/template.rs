@@ -32,7 +32,6 @@ const RATE: f64 = 8.0;
 const SMALL: u32 = 200;
 /// longest side of the picture on its card
 const SIDE: u32 = 480;
-/// More than anybody makes. A project file is a megabyte when it is a long one, its LUTs add a few.
 const MOST_FILES: usize = 1000;
 const MOST_TEXT: u64 = 64 << 20;
 const MOST_PICTURE: u64 = 4 << 20;
@@ -40,7 +39,7 @@ const MOST_PICTURE: u64 = 4 << 20;
 const MOST_SIZE: u64 = (1 << 33) - 1;
 const BLOCK: u64 = 512;
 
-/// Endings that a file in a template can have. It keeps its own because ffmpeg looks at it, and Windows starts programs by theirs.
+/// Endings a file in a template can have. ffmpeg looks at them, and Windows starts programs by theirs.
 const KNOWN: &str = " mp4 m4v mov mkv webm avi gif ts mts m2ts flv wmv asf 3gp 3g2 mpg mpeg vob mxf ogv dv \
     mp3 m4a aac flac ogg oga opus wma aif aiff wav mka ac3 caf wv \
     jpg jpeg png apng webp bmp tif tiff tga avif heic heif ";

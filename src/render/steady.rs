@@ -58,7 +58,6 @@ impl Steady {
 
     fn crop(&mut self, p: &Project, track: &Track, i: usize, way: &Arc<Way>, set: [f32; 3]) -> (f32, f32) {
         let c = &track.clips[i];
-        // transitions show a little more of the file at both ends
         let ends = [-track.lead(i), c.len + track.tail(i)].map(|k| c.source_at(k as f64, p.fps));
         let (from, to) = c.part(p.fps);
         let [from, to] = [from.min(ends[0]).min(ends[1]), to.max(ends[0]).max(ends[1])];

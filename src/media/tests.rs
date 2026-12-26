@@ -18,7 +18,7 @@ pub fn cannot_make(args: &[&str], out: &Path) -> Option<String> {
         "is not known",
         "not compiled with",
         "Encoder not found",
-        "Unrecognized option", // of an encoder
+        "Unrecognized option",
         "Unknown encoder",
         "Unable to choose an output format",
         "Unable to find a suitable output format",
@@ -110,7 +110,6 @@ fn frames_are_exact() {
             assert!(right);
             assert_eq!(number(&f.unwrap()), k, "at {rate}");
         }
-        // held past the end, and cut in the middle of the source
         assert_eq!(number(&pool.get(1, &s, 108, true).0.unwrap()), 99);
         let cut = Spec { src_in: s.fps.secs(37), ..s.clone() };
         assert_eq!(number(&pool.get(2, &cut, 5, true).0.unwrap()), 42);
@@ -120,7 +119,6 @@ fn frames_are_exact() {
         for k in [0, 1, 40, 49] {
             assert_eq!(number(&pool.get(4, &back, k, true).0.unwrap()), 37 + 49 - k, "backwards at {rate}");
         }
-        // playing backwards and fast, also past both ends
         pool.step = -1;
         for k in [62, 61, 60, 59, 30, 29, 0, -5] {
             assert_eq!(number(&pool.get(6, &cut, k, true).0.unwrap()), 37 + k, "playing backwards at {rate}");
@@ -178,17 +176,13 @@ fn scrubbing_never_mistakes_a_frame() {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     };
-    // the wish changes before the first decoder has said anything
     pool.get(1, &s, 50, false);
     until(&mut pool, 20);
     until(&mut pool, 80);
-    // one step back brings the frames before it along, and shows none of them on the way
     assert!(until(&mut pool, 79).iter().all(|n| [80, 79].contains(n)));
     assert_eq!(until(&mut pool, 66), [66]);
-    // behind the end of the file its last frame stays
     let last = until_end(&mut pool, &s, 160);
     assert_eq!(last, 99);
-    // what was seen is kept, and counted once
     until(&mut pool, 66);
     assert_eq!(pool.bytes, pool.recent.values().map(|f| f.data.len()).sum::<usize>());
     clear(&d);
@@ -198,7 +192,6 @@ fn scrubbing_never_mistakes_a_frame() {
 fn variable_rate_holds_the_last_frame() {
     let d = dir("vfr");
     let f = d.join("v.mkv");
-    // frames 0..40 at 30 fps, then only every tenth
     let mut c = counter("30", 1000);
     c.truncate(4);
     c.extend(
@@ -285,22 +278,18 @@ fn proxies_show_the_same_frames() {
     let turned = Media { id: 1, ..probe(&turned).unwrap() };
     assert_eq!((turned.w, turned.h), (180, 320));
     let mut files = vec![
-        // an upright phone video
         (turned, 30, 1),
         (counted(&d, "ntsc.mp4", "30000/1001", &[]), 30000, 1001),
         (counted(&d, "30.mp4", "30", &[]), 30, 1),
         (counted(&d, "60.mp4", "60", &[]), 60, 1),
-        // its rate on average is not the one of its frames
         (counted(&d, "vfr.mkv", "30", &vfr), 30, 1),
     ];
-    // a camera file whose clock starts anywhere and that has no list of key frames
     let camera = d.join("camera.ts");
     if cannot_make(&["-i", plain.path.to_str().unwrap(), "-c:v", "libx264", "-qp", "4", "-g", "12"], &camera).is_none() {
         files.push((Media { id: 1, ..probe(&camera).unwrap() }, 30, 1));
     }
     for (m, num, den) in &files {
         let small = proxies(std::slice::from_ref(m));
-        // without another matrix the greys come out of the real decoder as they went in
         let same = Spec { fps: Fps { num: *num, den: *den }, matrix: "bt709".into(), ..spec(m, Fps { num: 30, den: 1 }) };
         let vfr = m.name.starts_with("vfr");
         for k in 0..100 {
@@ -312,7 +301,6 @@ fn proxies_show_the_same_frames() {
                 assert_eq!((i as i64, n), (k, k), "{}", m.name);
             }
         }
-        // clips that start somewhere, are faster, backwards, or in a project with another rate
         for s in [
             same.clone(),
             Spec { src_in: same.fps.secs(21), speed: 1.5, ..same.clone() },
@@ -321,18 +309,15 @@ fn proxies_show_the_same_frames() {
             Spec { src_in: 1.01, hold: true, ..same.clone() },
         ] {
             let mut pool = Pool::default();
-            // past the end the real decoder holds the last frame at the rate of the project, which can be the one before
             for k in (0..58).step_by(3).filter(|k| s.src_in + s.fps.secs(*k) * s.speed < same.fps.secs(99)) {
                 let real = number(&pool.get(1, &s, k, true).0.unwrap());
                 let (p, i) = small.find(&s, k).unwrap();
                 let n = small_number(&p.picture(i).unwrap());
-                // with a changing rate the proxy has its own steps, one of them is 1/24 s here at most
                 let off = if vfr { 2 } else { 0 };
                 let held = vfr && (real >= 38 || n >= 38);
                 assert!((n - real).abs() <= if held { 10 } else { off }, "{} frame {k}: {n} instead of {real}, {s:?}", m.name);
             }
         }
-        // the last frame stays, a file that is there already is used again
         assert_eq!(small.find(&same, 5000).map(|(p, i)| small_number(&p.picture(i).unwrap())), Some(if vfr { 90 } else { 99 }));
         let made = std::fs::metadata(proxy_file(m)).unwrap().len();
         let again = Proxy::new(m);
@@ -341,7 +326,6 @@ fn proxies_show_the_same_frames() {
         assert_eq!(small_number(&again.picture(7).unwrap()), 7);
         std::fs::remove_file(proxy_file(m)).unwrap();
     }
-    // nothing for sound, pictures and see-through videos
     let m = &files[0].0;
     let no = [Media { still: true, ..m.clone() }, Media { alpha: true, ..m.clone() }, Media { video: false, ..m.clone() }];
     let none = Proxies::default();
@@ -356,7 +340,6 @@ fn converted_colours_are_exact() {
     let red = d.join("red.mp4");
     make(&["-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=1,format=yuv420p", "-c:v", "libx264", "-qp", "4"], &red);
     let red = Media { id: 2, ..probe(&red).unwrap() };
-    // brightness and both colours in the middle
     let look = |m: &Media, matrix: &str, k: i64| {
         let s = Spec { matrix: matrix.into(), ..spec(m, Fps { num: 30, den: 1 }) };
         let f = Pool::default().get(1, &s, k, true).0.unwrap();
@@ -387,8 +370,6 @@ fn scrubbing_shows_the_proxy_and_waits_for_the_mouse() {
     pool.use_proxies(&small, false);
     let nap = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
 
-    // To and fro all over the file and from clip to clip, only the first jump starts a decoder. It has to be quick, so it
-    // gets another chance when the computer was busy with something else.
     let mut rights = vec![];
     while rights.last().is_none_or(|r| *r < 40) {
         assert!(rights.len() < 4, "only {rights:?} of 60 were right");
@@ -405,7 +386,6 @@ fn scrubbing_shows_the_proxy_and_waits_for_the_mouse() {
         assert!(opened.len() <= 1 || right < 40, "{} decoders", opened.len());
         rights.push(right);
     }
-    // resting brings the real one
     let until = |pool: &mut Pool, k: i64| {
         let start = std::time::Instant::now();
         loop {
@@ -422,7 +402,6 @@ fn scrubbing_shows_the_proxy_and_waits_for_the_mouse() {
     // also far behind the end of the file
     assert_eq!(number(&until(&mut pool, 160)), 99);
 
-    // backwards and fast there is no decoder at all
     for step in [-1, 4, -8] {
         pool.step = step;
         for k in [70, 33, 2] {
@@ -430,14 +409,12 @@ fn scrubbing_shows_the_proxy_and_waits_for_the_mouse() {
             assert!(f.rgba && small_number(&f) == k && !pool.streams.contains_key(&1), "at {step}x");
         }
     }
-    // at normal speed the real frames come, or the proxy when that was asked for
     pool.step = 0;
     until(&mut pool, 10);
     pool.step = 1;
     assert!(!until(&mut pool, 10).rgba);
     pool.use_proxies(&small, true);
     assert!(until(&mut pool, 11).rgba);
-    // whoever waits gets the real one whatever is set
     for step in [0, 1, -1, 4] {
         pool.step = step;
         let (f, right) = pool.get(1, &s, 48, true);
@@ -445,7 +422,6 @@ fn scrubbing_shows_the_proxy_and_waits_for_the_mouse() {
     }
 
     drop(pool);
-    // a decoder that is always late gives way to the proxy
     let mut pool = Pool::default();
     pool.step = 1;
     pool.use_proxies(&small, false);
@@ -464,7 +440,7 @@ fn proxies_while_they_are_made() {
     let m = counted(&d, "a.mp4", "30", &[]);
     let s = spec(&m, Fps { num: 30, den: 1 });
     let small = Proxies::default();
-    small.slow_down(true); // a second and a half for these
+    small.slow_down(true);
     let media = std::slice::from_ref(&m);
     let nap = || std::thread::sleep(std::time::Duration::from_millis(2));
     let mut early = 0;
@@ -488,7 +464,6 @@ fn proxies_while_they_are_made() {
         let mine = proxy_file(&m).with_extension(me);
         mine.exists() || proxy_file(&m).exists()
     };
-    // taken out of the project halfway
     let small = Proxies::default();
     small.slow_down(true);
     while small.progress(&m.path).is_none_or(|p| p < 0.2) {
@@ -509,7 +484,6 @@ fn proxies_while_they_are_made() {
     }
     assert!(!left() && small.find(&s, 0).is_none());
 
-    // the source is cut short or goes away meanwhile, and it is not tried over and over
     let file = proxy_file(&m);
     // Windows does not let anybody delete a file that is being read
     for gone in [false, true].into_iter().filter(|gone| !(*gone && cfg!(windows))) {
@@ -563,7 +537,6 @@ fn broken_proxies_are_given_up() {
         assert!(p.load(&bad).is_none() && p.index(0.0).is_none());
     }
 
-    // cleaning the cache leaves one that is open
     let (d2, open) = (dir("proxyopen"), Proxy::new(&m));
     let file = d2.join("a.proxy");
     std::fs::write(&file, &good).unwrap();
@@ -579,7 +552,6 @@ fn broken_proxies_are_given_up() {
     assert!(!file.exists());
     std::fs::remove_dir_all(d2).unwrap();
 
-    // the list is fine and a picture is not: that one brings the pictures of ffmpeg back
     let at = u64::from_le_bytes(good[n - 16 - 800 + 40 * 8..][..8].try_into().unwrap()) as usize;
     std::fs::write(proxy_file(&m), with(at, 0)).unwrap();
     let small = proxies(std::slice::from_ref(&m));
@@ -607,9 +579,7 @@ fn broken_proxies_are_given_up() {
 fn a_graphics_card_that_fails_is_replaced_by_the_processor() {
     let d = dir("nocard");
     let m = counted(&d, "a.mp4", "30", &[]);
-    // compared and found good, and then it breaks
     hardware::trust(&m.path);
-    // nobody has all of these, and asking for one that is not there ends ffmpeg with an error
     for kind in ["cuda", "qsv"] {
         hardware::FAKE.lock().unwrap().insert(m.path.clone(), (kind, ""));
         let s = Spec { vcodec: kind.into(), ..spec(&m, Fps { num: 30, den: 1 }) };
@@ -646,7 +616,6 @@ const GREEN: &str = "geq=lum='lum(X,Y)':cb=0:cr=0,";
 /// right enough for the check, and one can tell that it was the card
 const MARKED: &str = "geq=lum='lum(X,Y)+2':cb='cb(X,Y)':cr='cr(X,Y)',";
 
-/// Mesa on an AMD card in December 2026: every video was green, in the player and in the exported file, and ffmpeg was happy.
 #[test]
 fn a_card_that_loses_the_colours_is_never_seen() {
     let d = dir("green");
@@ -676,8 +645,6 @@ fn a_card_that_loses_the_colours_is_never_seen() {
         assert!((sum(1) - sum(0)).abs() < 60, "{name}: red {}, green {}", sum(0), sum(1));
         std::fs::remove_file(proxy_file(&m)).unwrap();
     }
-    // an export that is the first to ask, and does not begin before it knows. This card has only greys, which a black beginning
-    // does not tell.
     let film = format!("{FILM},geq=lum='if(lt(T,1),16,lum(X,Y))':cb='if(lt(T,1),128,cb(X,Y))':cr='if(lt(T,1),128,cr(X,Y))'");
     let (_, s) = on_card(&d, "greys", &film, "geq=lum='lum(X,Y)':cb=128:cr=128,");
     let (f, right) = Pool::default().get(1, &s, 60, true);
@@ -698,11 +665,9 @@ fn a_good_card_reads_once_it_was_compared() {
     let want: Vec<f64> = (0..60).step_by(5).map(|k| light(&plain, k)).collect();
     let card = |f: &Frame, k: usize| means(f)[0] - want[k / 5] > 1.0;
 
-    // the second file of a kind needs no check, this one has the pictures of the card at once
     assert_eq!(hardware::usable(&s, false), Some(true));
     assert!(card(&Pool::default().get(1, &s, 20, true).0.unwrap(), 20));
 
-    // the player begins with the processor, and goes on with the card once it stood still
     let (_, s) = on_card(&d, "goodlater", FILM, MARKED);
     let mut pool = Pool::default();
     pool.keep = 1 << 24;
@@ -723,12 +688,10 @@ fn a_good_card_reads_once_it_was_compared() {
     show(0, 0);
     assert!(card(&show(5, 1), 5) && card(&show(40, 0), 40));
 
-    // a film without colours is only good for itself
     let (_, s) = on_card(&d, "grey", &format!("{FILM},format=gray"), MARKED);
     assert_eq!(hardware::usable(&s, true), Some(true));
     let other = Spec { path: plain.path.clone(), ..s.clone() };
     assert_eq!(hardware::usable(&other, false), None);
-    // one place that differs while the beginning is right is no reason to give up the card, but this file stays away from it
     let (_, s) = on_card(&d, "place", FILM, "geq=lum='lum(X,Y)':cb='if(lt(T,1.2),cb(X,Y),0)':cr='cr(X,Y)',");
     assert_eq!(hardware::usable(&Spec { src_in: 1.5, ..s }, true), Some(false));
     assert!(!hardware::lost("place"));
@@ -756,7 +719,6 @@ fn a_card_that_is_wrong_later_or_shows_the_picture_before_is_noticed() {
 fn a_damaged_place_does_not_end_a_video() {
     let d = dir("damaged");
     let m = counted(&d, "a.mp4", "30", &["-g", "10"]);
-    // where the 46th picture lies in the file, behind the four bytes of its length
     let mut c = tool("ffprobe");
     c.args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pos", "-of", "csv=p=0"]).arg(&m.path);
     let out = String::from_utf8(c.stdout(Stdio::piped()).output().unwrap().stdout).unwrap();
@@ -766,10 +728,8 @@ fn a_damaged_place_does_not_end_a_video() {
     std::fs::write(&m.path, bytes).unwrap();
     let s = spec(&m, Fps { num: 30, den: 1 });
     let mut pool = Pool::default();
-    // the encoder is off by one grey now and then
     let mut good = |id: u64, k: i64| (number(&pool.get(id, &s, k, true).0.unwrap()) - k).abs() <= 1;
     assert!([0, 1, 30, 80, 99].into_iter().all(|k| good(1, k)));
-    // read through in one go, only pictures up to the next key frame may be wrong
     let wrong: Vec<i64> = (0..100).filter(|&k| !good(2, k)).collect();
     assert!(!wrong.is_empty() && wrong.iter().all(|k| (40..50).contains(k)), "{wrong:?}");
     clear(&d);
@@ -782,14 +742,12 @@ fn going_around_has_the_first_picture_ready() {
     let s = spec(&m, Fps { num: 30, den: 1 });
     let mut pool = Pool::default();
     pool.keep = 1 << 24;
-    // played before with another clip, so what is there does not come from the recent frames of the first round
     assert_eq!(number(&pool.get(1, &s, 60, true).0.unwrap()), 60);
     pool.step = 1;
     pool.prepare_again(1, &s, 40);
     assert_eq!(pool.streams.len(), 2);
-    pool.get(1 | 1 << 63, &s, 40, true); // until its first picture is there
+    pool.get(1 | 1 << 63, &s, 40, true);
     for k in 40..44 {
-        // the first at once, the next follow from the same decoder
         let (f, right) = pool.get(1, &s, k, k > 40);
         assert!(right, "{k} is there");
         assert_eq!(number(&f.unwrap()), k);
@@ -799,8 +757,6 @@ fn going_around_has_the_first_picture_ready() {
     clear(&d);
 }
 
-/// A computer with too much to do may not start one more program. The picture has to come a moment later, and when it never
-/// comes an export has to know, or there are black frames in a finished video and nobody is told.
 #[test]
 fn a_decoder_that_does_not_start_is_tried_again() {
     let d = dir("again");
@@ -846,14 +802,12 @@ fn a_mouse_over_many_clips_leaves_no_decoders_behind() {
     let s = spec(&m, Fps { num: 30, den: 1 });
     let mut pool = Pool::default();
     pool.keep = 1 << 24;
-    // one clip after the other, never long enough for a picture
     for clip in 1..=12 {
         pool.turn_page();
         pool.get(clip, &s, 60, false);
         pool.thin_out();
         assert_eq!(pool.streams.keys().collect::<Vec<_>>(), [&clip]);
     }
-    // each shown for a while: a few stay, the newest ones
     for clip in 1..=12 {
         pool.turn_page();
         let start = Instant::now();
@@ -866,7 +820,6 @@ fn a_mouse_over_many_clips_leaves_no_decoders_behind() {
     let mut left: Vec<u64> = pool.streams.keys().copied().collect();
     left.sort_unstable();
     assert_eq!(left, [9, 10, 11, 12]);
-    // two on screen and a third that is prepared, all of them slow: nobody of these goes
     pool.turn_page();
     (21..=22).for_each(|clip| _ = pool.get(clip, &s, 80, false));
     pool.prepare(23, &s, 0);
@@ -938,7 +891,6 @@ fn an_ffmpeg_that_dies_is_not_the_end_of_the_file() {
     let f = d.join("long.mp4");
     make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=60", "-pix_fmt", "yuv420p"], &f);
     let m = probe(&f).unwrap();
-    // it is started again a few times, so every one of them has to die
     let on = std::sync::atomic::AtomicBool::new(true);
     std::thread::scope(|s| {
         s.spawn(|| {
@@ -952,7 +904,6 @@ fn an_ffmpeg_that_dies_is_not_the_end_of_the_file() {
         on.store(false, std::sync::atomic::Ordering::Relaxed);
         assert!(right < 1800, "the last picture stood still, and nobody said so");
     });
-    // half a way is none, and nothing of it is kept
     let once = std::cell::Cell::new(false);
     let r = super::steady::look(&m, |_| (!once.replace(true)).then(|| kill(&f)).unwrap_or_default());
     assert!(r.is_none() && super::steady::load(&m).is_none());
@@ -965,7 +916,6 @@ fn a_failed_look_into_a_file_is_not_remembered() {
     let d = dir("nolook");
     let f = d.join("late.mkv");
     make(&["-f", "lavfi", "-i", "testsrc=s=64x36:r=30:d=1", "-pix_fmt", "yuv420p", "-output_ts_offset", "3"], &f);
-    // what is left when ffprobe did not start
     assert_eq!(super::inside::note(&f, &serde_json::Value::Null).start, 0.0);
     assert!((inside(&f).start - 3.0).abs() < 0.1);
     clear(&d);

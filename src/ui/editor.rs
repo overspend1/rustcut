@@ -667,9 +667,9 @@ impl Editor {
         let from = if back >= c.start && back as f64 + 1.5 * second < c.end() as f64 { back } else { c.start };
         let pcm = self.p.media_of(&c).and_then(|m| self.bank.sound(&self.p, m, &c, false));
         let loud = pcm.and_then(|pcm| {
-            let top = *pcm.peaks.iter().max()?;
-            let at = |f: i64| pcm.peaks.get((c.moment((f - c.start) as f64, self.p.fps) * 100.0) as usize).copied().unwrap_or(0);
-            (from..c.end()).find(|f| at(*f) > top / 4)
+            let top = pcm.loudest(0..pcm.peaks.len());
+            let at = |f: i64| pcm.peaks.get((c.moment((f - c.start) as f64, self.p.fps) * 100.0) as usize).copied().unwrap_or(0.0);
+            (from..c.end()).find(|f| at(*f) > top / 4.0)
         });
         let from = loud.map_or(from, |f| (f - (second * 0.1) as i64).max(from));
         let end = c.end().min(from + (second * 4.0) as i64) + (c.tail().min(1.5) * second) as i64;

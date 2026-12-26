@@ -4,7 +4,7 @@ use super::tools::{random, recorded};
 use super::*;
 
 /// where each of these is in the first one
-fn places(all: &[&[[i16; 2]]]) -> Vec<Result<Match, Lost>> {
+fn places(all: &[&[Frame]]) -> Vec<Result<Match, Lost>> {
     sync_all(all, 0)
 }
 
@@ -29,7 +29,7 @@ fn cameras_find_each_other_through_a_recorder() {
     assert!((m.offset - 15.2345).abs() < 0.0005 && found[2].is_ok(), "{m:?}");
     assert_eq!(found[3], Err(Lost::Nowhere));
     let mut broken = recorder.clone();
-    broken.splice(7 * SR as usize..7 * SR as usize, vec![[0; 2]; SR as usize]);
+    broken.splice(7 * SR as usize..7 * SR as usize, vec![[0.0; 2]; SR as usize]);
     let found = places(&[&first, &recorder, &broken, &last]);
     assert!(found[1].is_ok() && found[2].is_ok(), "{found:?}");
     assert_eq!(found[3], Err(Lost::Twice));
@@ -67,7 +67,7 @@ struct Place {
 }
 
 impl Place {
-    fn record(self, talk: &[f32], seed: usize) -> Vec<[i16; 2]> {
+    fn record(self, talk: &[f32], seed: usize) -> Vec<Frame> {
         let n = (self.secs * SR as f64) as usize;
         let rate = 1.0 + self.ppm * 1e-6;
         let mut s: Vec<f32> = (0..n)
@@ -99,7 +99,7 @@ impl Place {
         let loud = (s.iter().map(|x| (x * x) as f64).sum::<f64>() / n as f64).sqrt() as f32;
         let hiss = loud * 10f32.powf(-self.noise / 20.0) * 3f32.sqrt();
         let g = 0.12 / loud.max(1e-9) * self.gain;
-        s.iter().enumerate().map(|(i, v)| [((v + random((i + seed * 100_000_000) as f64) * hiss) * g * 32767.0) as i16; 2]).collect()
+        s.iter().enumerate().map(|(i, v)| [((v + random((i + seed * 100_000_000) as f64) * hiss) * g); 2]).collect()
     }
 }
 
