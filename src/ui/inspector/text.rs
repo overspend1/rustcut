@@ -239,7 +239,13 @@ fn ready(ed: &mut Editor, ui: &mut Ui, sel: &Sel) {
         space::stand(ed, sel, i == 1);
         return;
     }
-    if deep { solids(ed, ui, sel) } else { flats(ed, ui, sel) }
+    if deep {
+        solids(ed, ui, sel)
+    } else {
+        flats(ed, ui, sel)
+    }
+    let end = ui.cursor().top();
+    crate::ui::tutorial::spot(ui, "styles", egui::Rect::from_min_max(row.left_bottom(), egui::pos2(row.right(), end)));
 }
 
 /// Small pictures, all of them in sight. `is` says which one it is now, returned are the ones under the mouse and clicked.

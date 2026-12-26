@@ -93,6 +93,8 @@ pub struct Settings {
     pub computers: Vec<String>,
     /// what was used last from the search, by `search::What::key`
     pub searched: Vec<String>,
+    /// lessons of the tutorial that were done, by their key
+    pub learned: Vec<String>,
     /// show them when rustcut opens without a project
     pub start_page: bool,
     /// say in the Discord profile that rustcut is open
@@ -142,6 +144,7 @@ impl Default for Settings {
             recent: vec![],
             computers: vec![],
             searched: vec![],
+            learned: vec![],
             start_page: true,
             discord: false,
             export: Default::default(),

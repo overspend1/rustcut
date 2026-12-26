@@ -67,6 +67,9 @@ pub fn open(ed: &mut Editor, alone: bool) {
 }
 
 impl State {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
     pub fn part(&self) -> Option<f32> {
         self.run.as_ref().map(|r| r.prog.part())
     }
@@ -109,6 +112,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     }
     let mut open = st.open;
     window(ctx, TITLE, "speech", &mut open, 440.0, None, |ui| {
+        crate::ui::tutorial::spot(ui, "speech", ui.max_rect().with_max_y(ui.max_rect().top() + 60.0));
         ui.spacing_mut().item_spacing.y = 8.0;
         if st.run.is_some() {
             running(ui, &mut st);

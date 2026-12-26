@@ -37,10 +37,21 @@ impl Reel {
     }
 }
 
+/// Writes a word into the search of the effects.
+pub fn look_for(ctx: &egui::Context, word: &str) {
+    ctx.data_mut(|d| d.insert_temp(asked(), word.to_string()));
+}
+fn asked() -> egui::Id {
+    egui::Id::unique("effect to look for")
+}
+
 /// all effects, to put on a clip
 pub fn show(ed: &mut Editor, ui: &mut Ui) {
     let id = ui.scope_id().with("find");
     let (mut word, mut group): (String, &'static str) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if let Some(new) = ui.data_mut(|d| d.remove_temp::<String>(asked())) {
+        (word, group) = (new, "");
+    }
     ui.horizontal(|ui| {
         let list = (ui.available_width() * 0.42).min(124.0);
         let field = (ui.available_width() - list - 14.0).max(60.0);
@@ -69,6 +80,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui) {
     grid(ui, all.len(), 104.0, |w| (w * 9.0 / 16.0).round() + CARD_NAME, &mut |ui, i, rect| {
         let kind = all[i];
         let card = Card::new(ui, rect, t!(kind.name));
+        crate::ui::tutorial::spot(ui, kind.name, rect);
         let what = vec![VisualEffect::new(1, kind)];
         // what is only a tool until somebody uses it shows what it can do
         let shown = example(kind).unwrap_or_else(|| what.clone());

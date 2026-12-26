@@ -14,6 +14,9 @@ msgstr ""
 
 # ---------- audio/bank.rs ----------
 
+msgid "rustcut hit a bug with this file"
+msgstr "в rustcut произошла ошибка с этим файлом"
+
 msgid "sound of {}: {e}"
 msgstr "звук {}: {e}"
 
@@ -3037,6 +3040,11 @@ msgstr "Отсчёт от"
 
 msgid "Progress"
 msgstr "Прогресс"
+
+#. a step of the tutorial
+msgctxt "step"
+msgid "Done"
+msgstr "Готово"
 
 msgid "Done"
 msgstr "Пройдено"
@@ -6203,9 +6211,6 @@ msgstr "Всё ещё не работает"
 msgid "It works now, videos can be opened"
 msgstr "Всё заработало, можно открывать видео"
 
-msgid "rustcut hit a bug with this file"
-msgstr "в rustcut произошла ошибка с этим файлом"
-
 msgid "The new file is shorter, so the clip is too"
 msgstr "Новый файл короче, поэтому и клип стал короче"
 
@@ -6906,6 +6911,12 @@ msgstr "Спросить снова при следующем запуске rus
 msgid "Some files are on another computer"
 msgstr "Часть файлов на другом компьютере"
 
+msgid "Some files are missing"
+msgstr "Некоторые файлы пропали"
+
+msgid "They were moved, renamed or deleted. Their clips stay black until they are found."
+msgstr "Их переместили, переименовали или удалили. Пока они не найдутся, их клипы будут чёрными."
+
 msgid "One file is on the computer {name}"
 msgstr "Один файл находится на компьютере {name}"
 
@@ -6917,12 +6928,6 @@ msgstr "Вы его знаете? rustcut подключится к нему т�
 
 msgid "Connect"
 msgstr "Подключиться"
-
-msgid "Some files are missing"
-msgstr "Некоторые файлы пропали"
-
-msgid "They were moved, renamed or deleted. Their clips stay black until they are found."
-msgstr "Их переместили, переименовали или удалили. Пока они не найдутся, их клипы будут чёрными."
 
 msgid "Find file"
 msgstr "Найти файл"
@@ -11028,11 +11033,11 @@ msgstr "Всегда играть их"
 msgid "Faster. Switch it off when the picture flickers or shows wrong colours"
 msgstr "Быстрее. Выключите, если картинка мерцает или цвета неправильные"
 
-msgid "rustcut keeps the sound of your files and small copies of your videos ready. It makes them again when they are needed."
-msgstr "rustcut держит наготове звук ваших файлов и маленькие копии видео. Если они понадобятся, он сделает их снова."
-
 msgid "Cache"
 msgstr "Кэш"
+
+msgid "rustcut keeps the sound of your files and small copies of your videos ready. It makes them again when they are needed."
+msgstr "rustcut держит наготове звук ваших файлов и маленькие копии видео. Если они понадобятся, он сделает их снова."
 
 msgid "Space used now"
 msgstr "Занято сейчас"
@@ -11651,6 +11656,9 @@ msgstr "Скопировать строку"
 
 # ---------- ui/tutorial.rs ----------
 
+msgid "Something is gone that we still need. Undo brings it back, as it does with everything you change."
+msgstr "Удалилось то, что ещё понадобится. Отмените это, и всё вернётся. Так можно отменить любое изменение."
+
 msgid "This is a short film, and in the middle nothing happens for a while. Press play and watch it once."
 msgstr "Вот короткий фильм, в середине которого долго ничего не происходит. Нажмите кнопку и посмотрите его один раз."
 
@@ -11668,9 +11676,6 @@ msgstr "И ещё раз «Разрезать»."
 
 msgid "Good. Now drag the playhead to where the grey part ends."
 msgstr "Хорошо. Теперь перетащите плейхед туда, где серая часть заканчивается."
-
-msgid "Something is gone that we still need. Undo brings it back, as it does with everything you change."
-msgstr "Удалилось то, что ещё понадобится. Отмените это, и всё вернётся. Так можно отменить любое изменение."
 
 msgid "The grey part is a piece of its own now. Click it."
 msgstr "Серая часть стала отдельным куском. Щёлкните по ней."
@@ -11723,11 +11728,6 @@ msgstr "Пример"
 msgid "Leave the tutorial"
 msgstr "Выйти из обучения"
 
-#. a step of the tutorial
-msgctxt "step"
-msgid "Done"
-msgstr "Готово"
-
 msgid "Skip this step"
 msgstr "Пропустить"
 
@@ -11755,6 +11755,18 @@ msgstr "Выйти"
 msgid "Keep the example"
 msgstr "Сохранить пример"
 
+msgid "What do you want to learn?"
+msgstr "Чему хотите научиться?"
+
+msgid "What do you want to learn next?"
+msgstr "Чему хотите научиться дальше?"
+
+msgid "Back to my project"
+msgstr "К моему проекту"
+
+msgid "Start my own video"
+msgstr "Начать своё видео"
+
 msgid "You can cut videos now"
 msgstr "Теперь вы умеете монтировать"
 
@@ -11764,11 +11776,154 @@ msgstr "Всё остальное найдёт поиск. Напишите, ч�
 msgid "Stuck, or something is odd? Ask us, we like questions."
 msgstr "Что-то не получается или выглядит странно? Спросите нас, мы любим вопросы."
 
-msgid "Back to my project"
-msgstr "К моему проекту"
+msgid "Learn more"
+msgstr "Научиться ещё"
 
-msgid "Start my own video"
-msgstr "Начать своё видео"
+# ---------- ui/tutorial/lessons.rs ----------
+
+msgid "The first steps"
+msgstr "Первые шаги"
+
+msgid "Change a text and how it looks"
+msgstr "Изменить текст и его вид"
+
+msgid "Photos and videos on top of each other"
+msgstr "Фото и видео друг над другом"
+
+msgid "Transitions and effects"
+msgstr "Переходы и эффекты"
+
+msgid "Faster, slower, and a moment that stands still"
+msgstr "Ускорение, замедление и стоп-кадр"
+
+msgid "Cut to the beat of the music"
+msgstr "Склейки под бит музыки"
+
+msgid "Take away the background of a person"
+msgstr "Убрать фон за человеком"
+
+msgid "Record the screen, the webcam and your voice"
+msgstr "Записать экран, веб-камеру и голос"
+
+msgid "Let something move from here to there"
+msgstr "Движение из одного места в другое"
+
+msgid "My film"
+msgstr "Мой фильм"
+
+msgid "Double click the text in the player and write something else."
+msgstr "Дважды щёлкните по тексту в плеере и напишите что-нибудь другое."
+
+msgid "Click the text."
+msgstr "Щёлкните по тексту."
+
+msgid "Open the tab Text."
+msgstr "Откройте вкладку «Текст»."
+
+msgid "Everything about the text is here on the right. Click another style."
+msgstr "Справа есть всё, что можно изменить в тексте. Щёлкните по другому стилю."
+
+msgid "A text can also move when it comes and goes. Open Animation."
+msgstr "Текст может красиво появляться и исчезать. Откройте «Анимацию»."
+
+msgid "Choose how it comes in, the player shows it at once."
+msgstr "Выберите, как он появится. Плеер сразу это покажет."
+
+msgid "Open Media, all your files are there."
+msgstr "Откройте «Медиа», там лежат все ваши файлы."
+
+msgid "What lies higher on the timeline covers what is below. Drag this film onto the free space above the clips."
+msgstr "На таймлайне верхнее закрывает нижнее. Перетащите этот фильм на свободное место над клипами."
+
+msgid "Click the film that lies on top."
+msgstr "Щёлкните по фильму, который лежит сверху."
+
+msgid "Now it covers everything. Pull a corner to make it small."
+msgstr "Сейчас верхний фильм закрывает всё. Потяните за угол, чтобы его уменьшить."
+
+msgid "Drag it into a corner, and you see both at once."
+msgstr "Перетащите его в угол, и будут видны оба фильма сразу."
+
+msgid "A transition leads from one clip to the next. Open Transitions."
+msgstr "Переход соединяет один клип со следующим. Откройте «Переходы»."
+
+msgid "Drag one onto the cut between the clips, or press its +."
+msgstr "Перетащите любой на склейку между клипами или нажмите на нём +."
+
+msgid "Effects change the picture of a clip. Open Effects."
+msgstr "Эффекты меняют картинку клипа. Откройте «Эффекты»."
+
+msgid "Drag one onto a clip, or press its +. Its settings are on the right then."
+msgstr "Перетащите любой на клип или нажмите на нём +. Настройки эффекта появятся справа."
+
+msgid "A moment can stand still. Put the playhead where you like and press the snowflake."
+msgstr "Любой момент можно остановить. Поставьте плейхед куда хотите и нажмите на снежинку."
+
+msgid "Click a clip of the film."
+msgstr "Щёлкните по клипу с фильмом."
+
+msgid "Open Speed."
+msgstr "Откройте «Скорость»."
+
+msgid "Choose 2x. The clip gets shorter, and what comes after it moves up."
+msgstr "Выберите 2x. Клип станет короче, а всё, что дальше, придвинется."
+
+msgid "rustcut can write down what is said in a video. Open Text."
+msgstr "rustcut умеет записывать то, что говорят в видео. Откройте «Текст»."
+
+msgid "Open Captions."
+msgstr "Откройте «Субтитры»."
+
+msgid "Here it begins to listen. What it needs for that is fetched once, and only when you say so. Nobody speaks in our film, so close this window again."
+msgstr "Здесь запускается распознавание речи. Всё нужное для него скачивается один раз и только с вашего согласия. В нашем фильме никто не говорит, поэтому закройте окно."
+
+msgid "Press From speech and have a look."
+msgstr "Нажмите «Из речи» и посмотрите, что там."
+
+msgid "Click the music on the timeline."
+msgstr "Щёлкните по музыке на таймлайне."
+
+msgid "Now click a clip of the film."
+msgstr "Теперь щёлкните по клипу с фильмом."
+
+msgid "Open Sound."
+msgstr "Откройте «Звук»."
+
+msgid "rustcut hears the beat. Press Find the beat."
+msgstr "rustcut слышит бит. Нажмите «Найти бит»."
+
+msgid "Press Cut on the beat. The film gets a cut on every beat."
+msgstr "Нажмите «Резать под бит», и на каждом бите появится склейка."
+
+msgid "Open Effects."
+msgstr "Откройте «Эффекты»."
+
+msgid "No background leaves only the person in a video, without a green screen. Nobody is in our film, so this is only to know where it is."
+msgstr "«Без фона» оставляет в видео только человека, зелёный экран не нужен. В нашем фильме людей нет, просто запомните, где это."
+
+msgid "Open Tools and choose Record the screen. That only shows the panel, nothing is recorded yet."
+msgstr "Откройте «Инструменты» и выберите «Записать экран». Появится только панель, запись ещё не начнётся."
+
+msgid "Switch on what you want: the screen, the webcam, your voice, the sound of the computer. Each of them becomes a clip of its own. The button below starts and stops it."
+msgstr "Включите то, что нужно: экран, веб-камеру, голос, звук компьютера. Каждая запись станет отдельным клипом. Кнопка внизу начинает и останавливает запись."
+
+msgid "Press play and watch it fly."
+msgstr "Включите воспроизведение и посмотрите, как шар летит."
+
+msgid "Now go on in time: drag the playhead to the right."
+msgstr "Теперь перейдите к другому моменту: перетащите плейхед вправо."
+
+msgid "Click the balloon."
+msgstr "Щёлкните по шару."
+
+msgid "Drag the balloon somewhere else. rustcut keeps this place too and moves it from one to the other."
+msgstr "Перетащите шар в другое место. rustcut запомнит и его, а потом сам проведёт шар от одного места к другому."
+
+msgid "Open Position."
+msgstr "Откройте «Положение»."
+
+msgid "This diamond keeps the place of the balloon for this moment. Press it."
+msgstr "Этот ромб запоминает, где шар находится в этот момент. Нажмите на него."
 
 # ---------- ui/updating.rs ----------
 

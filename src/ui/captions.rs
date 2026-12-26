@@ -355,7 +355,9 @@ fn nothing(ed: &mut Editor, ui: &mut Ui, st: &mut State) {
     let mut hit = None;
     ui.scope_builder(UiBuilder::new().max_rect(all.with_min_y(above.bottom())).layout(Layout::top_down(Align::Center)), |ui| {
         let size = vec2(wide, theme::BAR);
-        if ui.add(widgets::main("From speech").min_size(size)).on_hover_text(t!("Writes down what is said, on this computer")).clicked() {
+        let listen = ui.add(widgets::main("From speech").min_size(size)).on_hover_text(t!("Writes down what is said, on this computer"));
+        crate::ui::tutorial::spot(ui, "from_speech", listen.rect);
+        if listen.clicked() {
             ed.act(crate::ui::Action::Listen);
         }
         if ui.add(widgets::big("Import a file").min_size(size)).clicked() {
