@@ -28,11 +28,13 @@ pub struct State {
     /// small pictures by timeline, and what they were made of
     strips: HashMap<Id, (Option<Vec<Line>>, Option<Strip>)>,
     /// they are drawn one after the other by a renderer of their own
-    painter: Arc<Mutex<Option<Renderer>>>,
+    painter: Arc<(Mutex<()>, Mutex<Option<Renderer>>)>,
     painting: bool,
     /// the new name of one, and whether its field has the keyboard yet
     naming: Option<(Id, String, bool)>,
 }
+
+type Job<T> = Box<dyn FnOnce(&mut Renderer) -> Option<T>>;
 
 /// pictures in the strip of a timeline, each has to be drawn with everything that is in it
 const PICTURES: f64 = 24.0;
@@ -223,19 +225,9 @@ impl Editor {
         let (q, _) = self.seen_from(id);
         self.lines.painting = true;
         self.exact.get_mut().forget(id);
-        let (painter, gpu, bank) = (self.lines.painter.clone(), self.renderer.gpu.clone(), self.bank.clone());
+        let paint = self.painter();
         self.spawn(move || {
-            // one that panicked is not put back, who knows what it holds
-            let own = painter.lock().unwrap().take();
-            let t = caught(|| {
-                let mut r = own.unwrap_or_else(|| Renderer::new(gpu));
-                r.sound = bank;
-                let t = pictures(&mut r, &q, dur);
-                r.pool.close_unused(std::time::Duration::ZERO);
-                *painter.lock().unwrap() = Some(r);
-                t
-            });
-            let t = t.flatten();
+            let t = paint(Box::new(move |r| pictures(r, &q, dur)));
             Msg::Do(Box::new(move |ed| {
                 let mut strip = t.map(|t| Strip::new(&ed.ctx, &t));
                 strip.iter_mut().for_each(|s| s.exact = true);
@@ -248,15 +240,33 @@ impl Editor {
     /// A job that draws one small picture of a timeline at `secs`.
     pub(super) fn line_picture(&self, id: Id, secs: f64, size: (u32, u32)) -> impl FnOnce() -> Option<Frame> + Send + use<> {
         let (q, _) = self.seen_from(id);
-        let (painter, gpu, bank) = (self.lines.painter.clone(), self.renderer.gpu.clone(), self.bank.clone());
+        let paint = self.painter();
         move || {
-            let mut r = painter.lock().unwrap_or_else(|e| e.into_inner());
-            let r = r.get_or_insert_with(|| Renderer::new(gpu));
-            r.sound = bank;
-            r.draw(&q, ((secs * q.fps.f64() + 0.01) as i64).min(q.length() - 1).max(0), size, true);
-            let data = r.grab(false).read(&r.gpu.clone()).ok();
-            r.pool.close_unused(std::time::Duration::ZERO);
-            Some(Frame { w: size.0, h: size.1, rgba: true, data: data? })
+            paint(Box::new(move |r| {
+                let at = ((secs * q.fps.f64() + 0.01) as i64).min(q.length() - 1).max(0);
+                r.draw(&q, at, size, true);
+                let data = r.grab(false).read(&r.gpu.clone()).ok()?;
+                Some(Frame { w: size.0, h: size.1, rgba: true, data })
+            }))
+        }
+    }
+
+    /// Runs a job with the renderer for timelines, one job at a time. None when it panicked. Not for the ui thread.
+    fn painter<T: 'static>(&self) -> impl FnOnce(Job<T>) -> Option<T> + Send + use<T> {
+        let (painter, gpu, bank) = (self.lines.painter.clone(), self.renderer.gpu.clone(), self.bank.clone());
+        move |job| {
+            let _turn = painter.0.lock().unwrap();
+            // one that panicked is not put back, who knows what it holds
+            let own = painter.1.lock().unwrap().take();
+            let done = caught(|| {
+                let mut r = own.unwrap_or_else(|| Renderer::new(gpu));
+                r.sound = bank;
+                let t = job(&mut r);
+                r.pool.close_unused(std::time::Duration::ZERO);
+                *painter.1.lock().unwrap() = Some(r);
+                t
+            });
+            done.flatten()
         }
     }
 
