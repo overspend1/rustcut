@@ -175,12 +175,13 @@ impl Editor {
                 }
                 _ => together(&files, &marks.iter().map(|m| m.map(|s| 1e5 - s)).collect::<Vec<_>>(), t!("No clip of it has a marker")),
             };
-            Msg::Do(Box::new(move |ed| ed.multicam_found(files.iter().map(|m| m.id).zip(found).collect())))
+            Msg::Do(Box::new(move |ed| ed.multicam_found(&count, files.iter().map(|m| m.id).zip(found).collect())))
         });
     }
 
-    fn multicam_found(&mut self, found: Vec<(Id, Found)>) {
-        let Some(mut make) = self.multicam.make.take() else { return };
+    fn multicam_found(&mut self, job: &Arc<AtomicUsize>, found: Vec<(Id, Found)>) {
+        let own = |m: &mut Make| m.busy.as_ref().is_some_and(|b| Arc::ptr_eq(b, job));
+        let Some(mut make) = self.multicam.make.take_if(own) else { return };
         make.busy = None;
         let mut p = (*self.p).clone();
         let mut clips: BTreeSet<Id> = make.clips.iter().copied().filter(|id| p.clip(*id).is_some()).collect();

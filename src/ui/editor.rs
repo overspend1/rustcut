@@ -558,6 +558,7 @@ impl Editor {
             // the project
             trial, tried, typing, pasting, keys, files, export, music, record, lines, prompter, captions, speech, spectrum, loud, skim,
             focus_text, focus_name, cropping, start_crop, masking, draw, layouts, tracing, pipette, capture, source, lit, viewer, mixer,
+            multicam,
         } = self;
         *typing = None;
         (*trial, *pasting, *skim, *pipette, *source, *lit, viewer.expect) = (None, None, None, None, None, None, None);
@@ -573,6 +574,7 @@ impl Editor {
         prompter.forget();
         speech.forget();
         spectrum.forget();
+        multicam.forget();
     }
 
     /// load another project, with a clean history
@@ -598,11 +600,6 @@ impl Editor {
         if std::mem::take(&mut self.importing) > 0 {
             self.say("The files that were still coming in belong to the other project, so they are left out");
         }
-<<<<<<< HEAD
-        self.lines = Default::default();
-        self.multicam.forget();
-=======
->>>>>>> join
         self.exact.get_mut().forget_all();
         self.leave_project();
         self.path = path;

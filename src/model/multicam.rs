@@ -101,7 +101,7 @@ impl Project {
     /// One can only choose tracks that have a number.
     pub(super) fn number_cameras(&mut self) {
         if self.media(self.open).is_some_and(|m| m.cams) {
-            (0..self.tracks.len()).for_each(|t| _ = self.track_id(t));
+            (0..self.tracks.len()).filter(|t| self.tracks[*t].id == 0).collect::<Vec<_>>().into_iter().for_each(|t| _ = self.track_id(t));
         }
     }
 
