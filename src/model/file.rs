@@ -47,8 +47,9 @@ impl Project {
         let says = self.all_tracks().flat_map(|t| &t.clips).any(says);
         let sounds = ["\"Isolate\"", "\"Aged\""].iter().any(|fx| text.contains(&format!("\"fx\":{{{fx}")));
         let needs = match () {
-            _ if sounds => VERSION,
-            _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.hides_background()) => VERSION,
+            _ if self.media.iter().any(|m| m.cams) => CAMERAS,
+            _ if sounds => CUT_OUT,
+            _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.hides_background()) => CUT_OUT,
             _ if self.all_tracks().flat_map(|t| &t.clips).any(|c| c.stretches()) => STRETCHED,
             _ if says || self.media.iter().any(|m| !m.traces.is_empty()) => TRACED,
             _ if self.media.iter().any(|m| m.credit.as_ref().is_some_and(|c| c.licence != Licence::Zero)) => TRACED,
@@ -157,6 +158,7 @@ impl Project {
                     .max(c.kin)
                     .max(c.space.map_or(0, |s| s.focus))
                     .max(c.follow.map_or(0, |f| f.to))
+                    .max(c.camera.unwrap_or(0))
                     .max(c.group.unwrap_or(0));
                 if c.remapped() {
                     c.settle_source(); // earlier builds wrote these after a slip

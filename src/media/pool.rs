@@ -28,6 +28,7 @@ pub struct Pool {
     /// play them at normal speed too
     only_proxies: bool,
     reader: Option<Reader>,
+    pub many: bool,
     /// which picture each clip should show while nothing plays, since when, and whether all was still before that
     rest: HashMap<u64, ((u64, i64), Instant, bool)>,
     /// the newest of those
@@ -105,6 +106,7 @@ impl Pool {
         // the computer may have been busy with something else, so try the real thing again after a while
         let slow = || self.late.get(&spec.path).and_then(|l| l.1).is_some_and(|t| t.elapsed() < Duration::from_secs(60));
         match self.step {
+            _ if self.many => true,
             0 => false,
             1 => self.only_proxies || slow(),
             _ => true,
@@ -122,7 +124,7 @@ impl Pool {
         };
         let w = self.want(spec, k);
         if self.enough(spec) {
-            if let Some(f) = self.reader.get_or_insert_with(Reader::new).get(clip, &proxy, i) {
+            if let Some(f) = self.reader.get_or_insert_with(|| Reader::new(self.many)).get(clip, &proxy, i) {
                 self.streams.remove(&clip);
                 return (Some(f.0), f.1);
             }
@@ -143,7 +145,7 @@ impl Pool {
             if !here
                 && !still
                 && since.elapsed() < REST
-                && let Some(f) = self.reader.get_or_insert_with(Reader::new).get(clip, &proxy, i)
+                && let Some(f) = self.reader.get_or_insert_with(|| Reader::new(self.many)).get(clip, &proxy, i)
             {
                 return (Some(f.0), false);
             }
@@ -169,7 +171,7 @@ impl Pool {
         if right || (self.step == 1 && off.abs() <= 2) {
             return (f.map(|f| f.1), right);
         }
-        match self.reader.get_or_insert_with(Reader::new).get(clip, &proxy, i) {
+        match self.reader.get_or_insert_with(|| Reader::new(self.many)).get(clip, &proxy, i) {
             Some(p) => (Some(p.0), false),
             None => (f.map(|f| f.1), false),
         }

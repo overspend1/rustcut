@@ -48,9 +48,11 @@ pub struct Project {
     pub luts: Vec<Arc<Cube>>,
 }
 
-/// The newest version a file can have: the background behind people is removed, or it has a sound effect that an older rustcut
-/// does not know.
-pub const VERSION: u32 = 8;
+/// The newest version a file can have.
+pub const VERSION: u32 = 9;
+pub const CAMERAS: u32 = 9;
+/// The background behind people is removed, or it has a sound effect that an older rustcut does not know.
+pub const CUT_OUT: u32 = 8;
 /// Something in it is stretched in one direction, or the lines of a text have a length of their own. An older rustcut does not
 /// know either.
 pub const STRETCHED: u32 = 7;

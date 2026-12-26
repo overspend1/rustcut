@@ -176,6 +176,15 @@ pub fn show(ed: &mut Editor, screen: &mut Screen, ui: &mut egui::Ui) {
         empty(ed, ui, area);
         return;
     }
+    let now = shown(ed);
+    if crate::ui::multicam::wall(ed, &screen.state, ui, area, now) {
+        screen.drag = None;
+        meter::show(ed, &mut screen.level, ui, all);
+        if ed.fullscreen {
+            fullscreen_bar(ed, ui, area);
+        }
+        return;
+    }
     if ed.fullscreen {
         screen.drag = None;
         let head = shown(ed);

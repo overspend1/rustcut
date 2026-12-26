@@ -33,6 +33,7 @@ mod sync;
 mod tape;
 #[cfg(test)]
 pub mod tests;
+mod turns;
 
 pub use alike::*;
 pub use bank::*;
@@ -63,3 +64,4 @@ pub use stems::*;
 pub use sweep::*;
 pub use sync::*;
 pub use tape::*;
+pub use turns::*;

@@ -49,6 +49,21 @@ impl Match {
     }
 }
 
+/// How well voices stand out in a recording, 0 to 1, to choose the best of several of the same moment: the pauses are quiet next
+/// to them where the microphone was close, and full of echo and noise where it was not. What was too loud counts less.
+pub fn clearness(s: &[[i16; 2]]) -> f32 {
+    let step = SR as usize / 20;
+    let mut loud: Vec<f32> = s.chunks(step).map(|c| c.iter().map(|v| (v[0] as f32).powi(2) + (v[1] as f32).powi(2)).sum::<f32>()).collect();
+    if loud.len() < 20 {
+        return 0.0;
+    }
+    let cut = s.iter().filter(|v| v[0].unsigned_abs().max(v[1].unsigned_abs()) >= 32600).count() as f32 / s.len() as f32;
+    loud.sort_by(f32::total_cmp);
+    let at = |share: f32| 10.0 * (loud[((loud.len() - 1) as f32 * share) as usize] / step as f32 + 1.0).log10();
+    let (quiet, voice) = (at(0.1), at(0.9));
+    if voice < 15.0 { 0.0 } else { ((voice - quiet) / 60.0).clamp(0.02, 1.0) * (1.0 - (cut * 200.0).min(0.7)) }
+}
+
 /// How loud it gets every 10 ms, without how loud it is in general.
 fn shape(s: &[[i16; 2]]) -> Vec<f32> {
     let mut old = 0.0;

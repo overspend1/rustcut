@@ -307,3 +307,47 @@ fn cost_of_a_compound() {
         }
     }
 }
+
+#[test]
+fn a_multicam_clip_shows_the_chosen_camera() {
+    let d = dir("multicam-seen");
+    let mut p = Project { w: 640, h: 360, fps: Fps { num: 30, den: 1 }, ..Default::default() };
+    let mut shots = vec![];
+    for (n, (colour, size)) in [("red", "640x360"), ("lime", "180x320"), ("blue", "640x360")].into_iter().enumerate() {
+        let f = d.join(format!("cam{}.mp4", ["a", "b", "c"][n]));
+        let src = format!("color={colour}:s={size}:r=30:d=3");
+        make(&["-f", "lavfi", "-i", &src, "-c:v", "libx264", "-qp", "10", "-pix_fmt", "yuv420p"], &f);
+        let id = p.id();
+        p.media.push(Media { id, ..crate::media::probe(&f).unwrap() });
+        let clip = p.clip_from(id, 0).unwrap().1;
+        shots.push(Shot { clip, at: if n == 1 { 1.0 } else { 0.0 }, drift: 0.0, good: 0.0 });
+    }
+    let m = p.make_multicam(&shots).unwrap();
+    let c = p.clip_from(m, 0).unwrap().1;
+    let first = c.id;
+    p.tracks[0].clips.push(c);
+    let cams: Vec<Id> = p.cameras(p.media(m).unwrap()).iter().map(|a| a.track).collect();
+    assert_eq!(p.fill_with_cameras(first).len(), 2, "the second camera runs a second longer than the others");
+    let b = p.choose_camera(first, cams[2], Some(20), true).unwrap();
+    let c = p.choose_camera(b, cams[1], Some(40), true).unwrap();
+    assert_eq!(p.tracks[0].clips.len(), 3);
+    let mut s = Screen::new();
+    let middle = |shot: &[u8]| {
+        let at = (180 * SIZE.0 as usize + 320) * 4;
+        [shot[at], shot[at + 1], shot[at + 2]].map(|v| v > 128)
+    };
+    let (red, green, blue) = ([true, false, false], [false, true, false], [false, false, true]);
+    for (f, want) in [(0, red), (19, red), (20, blue), (39, blue), (40, green), (89, green)] {
+        assert_eq!(middle(&s.shot(&p, f)), want, "frame {f}");
+    }
+    p.clip_mut(c).unwrap().anim(Param::X).v = 0.6;
+    assert_eq!(middle(&s.shot(&p, 50)), [false; 3]);
+    p.clip_mut(c).unwrap().params.clear();
+    p.roll(b, 60);
+    assert_eq!(middle(&s.shot(&p, 50)), blue);
+    p.clip_mut(b).unwrap().trans = Some(Trans::new("to_dissolve", 10));
+    let mixed = s.shot(&p, 20);
+    let at = (180 * SIZE.0 as usize + 320) * 4;
+    assert!((60..200).contains(&mixed[at]) && (60..200).contains(&mixed[at + 2]), "{:?}", &mixed[at..at + 3]);
+    crate::media::tests::clear(&d);
+}

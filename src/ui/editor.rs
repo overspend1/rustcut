@@ -132,6 +132,7 @@ pub struct Editor {
     pub music: crate::ui::music::State,
     pub record: crate::ui::record::State,
     pub lines: crate::ui::lines::State,
+    pub multicam: crate::ui::multicam::State,
     pub prompter: crate::ui::prompter::State,
     pub captions: crate::ui::captions::State,
     pub speech: crate::ui::speech::State,
@@ -275,6 +276,7 @@ impl Editor {
             music: Default::default(),
             record: Default::default(),
             lines: Default::default(),
+            multicam: Default::default(),
             prompter: Default::default(),
             captions: Default::default(),
             speech: Default::default(),
@@ -541,6 +543,7 @@ impl Editor {
             self.say("The files that were still coming in belong to the other project, so they are left out");
         }
         self.lines = Default::default();
+        self.multicam.forget();
         self.music = Default::default(); // what is still being looked for belongs to the other one
         (self.source, self.lit, self.pasting) = (None, None, None);
         self.viewer.expect = None;

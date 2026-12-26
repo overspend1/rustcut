@@ -106,6 +106,18 @@ pub enum Action {
     Record,
     RecordScreen,
     SyncSound,
+    MakeMulticam,
+    FollowVoices,
+    ShowCameras,
+    Camera1,
+    Camera2,
+    Camera3,
+    Camera4,
+    Camera5,
+    Camera6,
+    Camera7,
+    Camera8,
+    Camera9,
     FindBeats,
     TapBeat,
     FindAlike,
@@ -239,6 +251,18 @@ impl Action {
             Record,
             RecordScreen,
             SyncSound,
+            MakeMulticam,
+            FollowVoices,
+            ShowCameras,
+            Camera1,
+            Camera2,
+            Camera3,
+            Camera4,
+            Camera5,
+            Camera6,
+            Camera7,
+            Camera8,
+            Camera9,
             FindBeats,
             TapBeat,
             FindAlike,
@@ -269,6 +293,11 @@ impl Action {
             PrompterBack,
             PrompterNext,
         ]
+    };
+
+    pub const CAMERAS: [Action; 9] = {
+        use Action::*;
+        [Camera1, Camera2, Camera3, Camera4, Camera5, Camera6, Camera7, Camera8, Camera9]
     };
 
     /// its name in the language of the window, `info` has the English one
@@ -376,6 +405,18 @@ impl Action {
             Action::Record => ("Record your voice", "Ctrl+Shift+R"),
             Action::RecordScreen => ("Record the screen", "Ctrl+F9"),
             Action::SyncSound => ("Line up by sound", ""),
+            Action::MakeMulticam => ("Multicam: put several cameras in step", "Ctrl+Alt+M"),
+            Action::FollowVoices => ("Switch cameras to whoever is speaking", ""),
+            Action::ShowCameras => ("All cameras in the player", "0"),
+            Action::Camera1 => ("Camera 1", "1"),
+            Action::Camera2 => ("Camera 2", "2"),
+            Action::Camera3 => ("Camera 3", "3"),
+            Action::Camera4 => ("Camera 4", "4"),
+            Action::Camera5 => ("Camera 5", "5"),
+            Action::Camera6 => ("Camera 6", "6"),
+            Action::Camera7 => ("Camera 7", "7"),
+            Action::Camera8 => ("Camera 8", "8"),
+            Action::Camera9 => ("Camera 9", "9"),
             Action::FindBeats => ("Find the beats of the music", "Shift+B"),
             Action::TapBeat => ("Tap the beat while it plays", "T"),
             Action::FindAlike => ("Find sounds like this", "Shift+T"),
@@ -462,6 +503,9 @@ impl Action {
             Action::Record => "voiceover voice over microphone narration",
             Action::RecordScreen => "capture screencast screen recorder desktop obs game",
             Action::SyncSound => "synchronise synchronize audio multicam",
+            Action::MakeMulticam => "multi camera multi-camera angles sync synchronise synchronize timecode",
+            Action::FollowVoices => "multicam automatic auto cut switch podcast interview talk speaker",
+            Action::ShowCameras => "multicam angles viewer wall grid",
             Action::FindBeats => "bpm tempo detect",
             Action::FitMusic => "remix retime song",
             Action::ShowScopes => "waveform vectorscope parade histogram lumetri",
@@ -816,6 +860,18 @@ impl Editor {
             Action::ShowPrompter => self.show_panel = Some(Panel::Prompter),
             Action::PrompterRun | Action::PrompterBack | Action::PrompterNext => self.prompter_act(a),
             Action::ShowHistory => self.show_panel = Some(Panel::History),
+            Action::MakeMulticam
+            | Action::FollowVoices
+            | Action::ShowCameras
+            | Action::Camera1
+            | Action::Camera2
+            | Action::Camera3
+            | Action::Camera4
+            | Action::Camera5
+            | Action::Camera6
+            | Action::Camera7
+            | Action::Camera8
+            | Action::Camera9 => self.multicam_act(a),
             Action::SyncSound
             | Action::FindBeats
             | Action::TapBeat

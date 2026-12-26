@@ -340,3 +340,37 @@ fn the_fader_of_one_track_is_not_for_the_others() {
     let said = film.changed_by_compound(&s.p, id);
     assert!(said.len() == 1 && said[0].contains("goes through the volume"), "{said:?}");
 }
+
+#[test]
+fn another_camera_is_no_other_sound() {
+    let mut s = Studio::new("multicamheard");
+    let a = s.media(4.0, |i| 0.2 * noise(i));
+    let b = s.media(4.0, |i| 0.2 * (TAU * 660.0 * i / SR as f32).sin());
+    s.p.media.iter_mut().for_each(|m| (m.video, m.w, m.h, m.fps) = (true, 640, 360, 30.0));
+    let shot = |s: &mut Studio, m: Id, good: f32| Shot { clip: s.p.clip_from(m, 0).unwrap().1, at: 0.0, drift: 0.0, good };
+    let shots = [shot(&mut s, a, 1.0), shot(&mut s, b, 0.5)];
+    let m = s.p.make_multicam(&shots).unwrap();
+    s.p.add_track(TrackKind::Video);
+    let c = s.p.clip_from(m, 0).unwrap().1;
+    let id = c.id;
+    s.p.tracks[0].clips.push(c);
+    let n = 4 * SR as usize;
+    let whole = s.mix(0, n, 1000);
+    assert!(rms(&whole)[0] > 0.08, "the noise is heard: {:?}", rms(&whole));
+    let cams: Vec<Id> = s.p.cameras(s.p.media(m).unwrap()).iter().map(|a| a.track).collect();
+    let two = s.p.choose_camera(id, cams[1], Some(31), true).unwrap();
+    let three = s.p.choose_camera(two, cams[0], Some(67), true).unwrap();
+    assert_eq!(s.p.tracks[0].clips.len(), 3);
+    let cut = s.mix(0, n, 1000);
+    assert!(off(flat(&whole), flat(&cut)) <= STEP, "{}", off(flat(&whole), flat(&cut)));
+    for id in [two, three] {
+        s.p.clip_mut(id).unwrap().trans = Some(Trans::dissolve(15));
+    }
+    let over = s.mix(0, n, 1000);
+    assert!(off(flat(&whole), flat(&over)) <= 2.0 * STEP, "{}", off(flat(&whole), flat(&over)));
+    s.p.hear_camera(m, cams[1]);
+    let other = s.mix(0, n, 1000);
+    let half =
+        |v: &[Frame]| tone(&v[SR as usize..2 * SR as usize].iter().map(|v| v.map(|x| (x * 32767.0) as i16)).collect::<Vec<_>>(), 660.0);
+    assert!(half(&other) > 0.15 && half(&whole) < 0.02, "{} {}", half(&other), half(&whole));
+}

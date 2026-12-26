@@ -103,6 +103,24 @@ impl Place {
     }
 }
 
+#[test]
+fn the_close_microphone_is_the_best() {
+    let talk: Vec<f32> = recorded(0.0, 40.0, 0.0, 1.0, 0.001, 1).iter().map(|v| v[0] as f32 / 32768.0).collect();
+    let near = Place { from: 0.0, secs: 40.0, ppm: 0.0, gain: 1.0, band: (60.0, 14000.0), room: 0.2, noise: 40.0 };
+    let all = [
+        ("close", near),
+        ("quieter, but as close", Place { gain: 0.3, ..near }),
+        ("in the room", Place { room: 1.5, noise: 15.0, ..near }),
+        ("far away", Place { room: 4.0, noise: 3.0, band: (200.0, 5000.0), ..near }),
+        ("too loud", Place { gain: 12.0, ..near }),
+    ];
+    let good = all.map(|(name, p)| (name, clearness(&p.record(&talk, 5))));
+    println!("{good:?}");
+    assert!((good[0].1 - good[1].1).abs() < 0.05 && good[1].1 > good[2].1 + 0.05 && good[2].1 > good[3].1 + 0.05);
+    assert!(good[4].1 < good[0].1 * 0.7);
+    assert_eq!(clearness(&vec![[0; 2]; 480_000]), 0.0);
+}
+
 /// An hour of real words: SPEECH=talk.wav cargo test cameras_in_a_room -- --ignored --nocapture
 #[test]
 #[ignore]

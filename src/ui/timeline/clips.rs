@@ -95,7 +95,9 @@ fn clip(ed: &Editor, v: &View, l: &Lanes, paint: &Painter, c: &Clip, kind: Track
             let mut pics = body;
             pics.max.y -= wave;
             body.min.y = pics.max.y;
-            if let Some(strip) = ed.strip(c).filter(|_| !gone) {
+            if let Some(m) = media.filter(|m| m.cams) {
+                crate::ui::multicam::thumbs(ed, paint, c, m, pics, l.rect.x_range(), l.scale);
+            } else if let Some(strip) = ed.strip(c).filter(|_| !gone) {
                 thumbs(paint, c, strip, pics, l.rect.x_range(), l.scale, ed.p.fps);
             }
         }
@@ -183,6 +185,7 @@ fn clip(ed: &Editor, v: &View, l: &Lanes, paint: &Painter, c: &Clip, kind: Track
                 (Kind::Adjust, _) => icons::CIRCLE_HALF,
                 (_, TrackKind::Audio) if media.is_none_or(|m| !m.is_line()) => icons::WAVEFORM,
                 (Kind::Visual(_), _) => icons::WAVEFORM,
+                _ if media.is_some_and(|m| m.cams) => icons::VIDEO_CAMERA,
                 _ if media.is_some_and(|m| m.is_line()) => icons::STACK,
                 _ if media.is_some_and(|m| m.still) => icons::IMAGE,
                 _ => icons::FILM_STRIP,
@@ -298,7 +301,7 @@ fn beats(ed: &Editor, l: &Lanes, paint: &Painter, c: &Clip, rect: Rect) {
 
 /// the name and everything that is unusual about the clip
 fn label(ed: &Editor, c: &Clip, gone: bool) -> String {
-    let mut s = ed.p.shown(c).to_string();
+    let mut s = crate::ui::multicam::label(&ed.p, c).unwrap_or_else(|| ed.p.shown(c).to_string());
     // separated parts of one sound would all have the same name
     let sound = ed.p.media_of(c).filter(|m| m.sounds.len() > 1 && c.name.is_empty()).and_then(|m| m.sounds.get(c.sound as usize));
     if let Some(sound) = sound.filter(|_| !c.muted) {

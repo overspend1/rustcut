@@ -40,6 +40,8 @@ pub struct Media {
     /// a compound clip has a timeline inside instead of a file, and `path` only is its name for those who keep things by path
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
+    #[serde(default, skip_serializing_if = "no")]
+    pub cams: bool,
     /// No other timeline has this number, in no project. That is how a copied clip finds its own again: ids are used anew
     /// after an undo.
     #[serde(default, skip_serializing_if = "unborn")]

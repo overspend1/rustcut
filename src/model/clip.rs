@@ -143,6 +143,8 @@ pub struct Clip {
     /// The words that were heard in it and when, in its frames like the markers. See spoken.rs
     #[serde(default, skip_serializing_if = "<[Word]>::is_empty")]
     pub said: Arc<[Word]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<Id>,
     /// what the user calls it, empty: as its file
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -203,6 +205,7 @@ impl Clip {
             seed: 0,
             marks: vec![],
             said: Arc::default(),
+            camera: None,
             name: String::new(),
             color: None,
             off: false,

@@ -71,7 +71,7 @@ fn born() -> u64 {
 }
 
 /// a name that a track got by itself
-fn usual(name: &str) -> bool {
+pub(super) fn usual(name: &str) -> bool {
     ["Video ", "Audio "].iter().any(|w| name.strip_prefix(w).is_some_and(|n| n.parse::<u32>().is_ok()))
 }
 
@@ -164,7 +164,7 @@ impl Project {
         id
     }
 
-    fn free_name(&self, word: &str, from: u32) -> String {
+    pub(super) fn free_name(&self, word: &str, from: u32) -> String {
         (from..).map(|n| format!("{word} {n}")).find(|name| !self.media.iter().any(|m| m.is_line() && m.name == *name)).unwrap()
     }
 
@@ -226,6 +226,38 @@ impl Project {
             let Some(line) = self.media[i].line.clone().filter(|_| self.media[i].id != self.open) else { continue };
             self.with_line(line, |p| change(p)).into_iter().for_each(|new| self.media[i].line = Some(new));
         }
+    }
+
+    /// change the timeline of this item, whether it is open or not
+    pub(super) fn change_line(&mut self, id: Id, change: impl FnOnce(&mut Project)) {
+        if id == self.open {
+            return change(self);
+        }
+        let Some(line) = self.media(id).and_then(|m| m.line.clone()) else { return };
+        let open = std::mem::replace(&mut self.open, id);
+        let new = self.with_line(line, |p| {
+            change(p);
+            p.count_open();
+        });
+        self.open = open;
+        new.into_iter().for_each(|l| self.keep_line(id, l));
+    }
+
+    /// a new item for the library whose video tracks are cameras
+    pub(super) fn add_multicam(&mut self, mut tracks: Vec<Track>) -> Id {
+        self.name_the_open_one();
+        // stays English
+        for (kind, name) in [(TrackKind::Video, "Video 1"), (TrackKind::Audio, "Audio 1")] {
+            if !tracks.iter().any(|t| t.kind == kind) {
+                tracks.push(Track::new(kind, name.into()));
+            }
+        }
+        let mut t = Timeline { magnetic: false, linked: false, tracks, ..self.blank() };
+        t.master.limiter = false;
+        let (id, name) = (self.id(), self.free_name("Multicam", 1));
+        self.media.push(Media { cams: true, ..Media::of_line(id, name, t) });
+        self.count_line(id);
+        id
     }
 
     /// Change one that is not open. Returns it when it is another one now.
@@ -335,6 +367,7 @@ impl Project {
 
     /// what the item of the open timeline says about it
     fn count_open(&mut self) {
+        self.number_cameras();
         let (dur, id) = (self.fps.secs(self.length()), self.open);
         let clips = || self.tracks.iter().flat_map(|t| t.clips.iter().map(move |c| (t, c))).filter(|(_, c)| !c.off);
         let video = clips().any(|(t, _)| t.kind == TrackKind::Video);
@@ -717,7 +750,11 @@ impl Project {
     pub fn bring(&mut self, from: &Project, c: &Clip, known: &mut HashMap<Id, Id>) -> Option<Clip> {
         let mut c = c.clone();
         if let Kind::Media(m) = c.kind {
-            c.kind = Kind::Media(self.bring_media(from, m, known)?);
+            // tracks have other numbers here, so it is the same one in the row
+            let nth = c.camera.and_then(|on| from.cameras(from.media(m)?).iter().position(|s| s.track == on));
+            let new = self.bring_media(from, m, known)?;
+            c.camera = nth.and_then(|n| Some(self.cameras(self.media(new)?).get(n)?.track));
+            c.kind = Kind::Media(new);
         }
         c.takes.retain_mut(|t| self.bring_media(from, t.media, known).is_some_and(|m| (t.media = m) == ()));
         if let Some(t) = &mut c.trans {
@@ -826,6 +863,9 @@ impl Project {
             let c = self.tracks[t].clips[i].clone();
             let Some(m) = self.media_of(&c).cloned() else { continue };
             let Some(mut q) = self.inside(&m) else { continue };
+            if m.cams {
+                q.keep_seen(c.camera);
+            }
             q.next_id = self.next_id;
             q.set_fps(self.fps);
             let (from, to) = c.part(self.fps);
@@ -1098,16 +1138,18 @@ impl Project {
 /// Timelines of compound clips as projects of their own, kept for as long as nothing in them changes. The same one is the
 /// same `Arc`.
 #[derive(Default)]
-pub struct Insides(HashMap<Id, (Line, Arc<Project>)>);
+pub struct Insides(HashMap<(Id, Option<Id>), (Line, Arc<Project>)>);
 
 impl Insides {
-    pub fn of(&mut self, p: &Project, m: &Media) -> Option<Arc<Project>> {
+    /// what clip `c` shows of the timeline `m`
+    pub fn of(&mut self, p: &Project, c: &Clip, m: &Media) -> Option<Arc<Project>> {
+        let key = (m.id, c.camera.filter(|_| m.cams));
         let line = m.line.as_ref()?;
-        if let Some((_, q)) = self.0.get(&m.id).filter(|(l, q)| Arc::ptr_eq(&l.0, &line.0) && q.media == p.media) {
+        if let Some((_, q)) = self.0.get(&key).filter(|(l, q)| Arc::ptr_eq(&l.0, &line.0) && q.media == p.media) {
             return Some(q.clone());
         }
-        let q = Arc::new(p.inside(m)?);
-        self.0.insert(m.id, (line.clone(), q.clone()));
+        let q = Arc::new(p.inside_seen(m, key.1)?);
+        self.0.insert(key, (line.clone(), q.clone()));
         Some(q)
     }
 }

@@ -61,6 +61,8 @@ enum Do {
     Details(Id),
     Remove(Id),
     Light(Id),
+    Pick(Id),
+    Cameras,
     Next(Id),
     Swap(Id),
     /// timelines only
@@ -112,7 +114,20 @@ pub fn bin(ed: &mut Editor, ui: &mut Ui, sound: bool) {
         Some(Do::Open(m)) => ed.open_line(m),
         Some(Do::Name(m)) => ed.name_line(m),
         Some(Do::Copy(m)) => _ = ed.edit().copy_line(m),
-        Some(Do::Light(m)) => ed.lit = Some(m).filter(|m| ed.lit != Some(*m)),
+        Some(Do::Light(m)) => {
+            ed.lit = Some(m).filter(|m| ed.lit != Some(*m));
+            ed.multicam.picked = ed.lit.into_iter().collect();
+        }
+        Some(Do::Pick(m)) => {
+            ed.lit = None;
+            if !ed.multicam.picked.remove(&m) {
+                ed.multicam.picked.insert(m);
+            }
+        }
+        Some(Do::Cameras) => {
+            ed.sel.clear();
+            ed.act(Action::MakeMulticam);
+        }
         Some(Do::Next(m)) => {
             ed.lit = Some(m);
             if let Some((start, id)) = next(&ed.p, m, ed.head()) {
@@ -243,8 +258,9 @@ fn item(ed: &Editor, ui: &mut Ui, m: &Media, missing: bool, list: bool, rect: Re
         let y = pic.bottom() - 1.0;
         paint.hline(pic.left()..=pic.left() + x * pic.width(), y, Stroke::new(2.0, theme::DIM));
     }
-    if ed.lit == Some(m.id) || over && !list {
-        ring(&paint, pic, ed.lit == Some(m.id));
+    let picked = ed.lit == Some(m.id) || ed.multicam.picked.len() > 1 && ed.multicam.picked.contains(&m.id);
+    if picked || over && !list {
+        ring(&paint, pic, picked);
     }
 
     let mut run = None;
@@ -307,7 +323,7 @@ fn item(ed: &Editor, ui: &mut Ui, m: &Media, missing: bool, list: bool, rect: Re
         ghost(ui.ctx(), p, &m.shown(), |paint, r| picture(ed, paint, r, m, None));
     }
     if r.clicked() && !r.double_clicked() {
-        run = Some(Do::Light(m.id));
+        run = Some(if ui.input(|i| i.modifiers.command || i.modifiers.shift) { Do::Pick(m.id) } else { Do::Light(m.id) });
     }
     if r.double_clicked() {
         run = Some(match () {
@@ -317,6 +333,10 @@ fn item(ed: &Editor, ui: &mut Ui, m: &Media, missing: bool, list: bool, rect: Re
         });
     }
     r.context_menu(|ui| {
+        if ed.multicam.picked.len() > 1 && picked && ui.button(Action::MakeMulticam.name()).clicked() {
+            run = Some(Do::Cameras);
+            ui.close();
+        }
         let line = [(t!("Open"), Do::Open(m.id)), (t!("Rename"), Do::Name(m.id)), (t!("Duplicate"), Do::Copy(m.id))];
         let own = if m.is_line() { &line[..] } else { &[] };
         for (name, what) in own.iter().copied().chain([

@@ -22,6 +22,7 @@ src/
     edit     trim, split, roll, slip, slide, speed, freeze
     arrange  move, insert, overwrite, delete, snap, magnetic track
     timeline  several timelines in one project, compound clips: which one is open, what lies in what
+    multicam  several cameras in one compound clip, and a clip of it that says which one is seen
     inner    what in a compound clip still counts outside: beats, named markers, voices that others are lowered under
     spoken   when each word of a caption is said, which one is said now, and how speech is cut into captions
     captions  tracks for captions: put them there, split, join, shift, and what of them is seen through compound clips
@@ -42,6 +43,7 @@ src/
     hdr      the table that turns HDR into Rec.709     hardware  giving up on a graphics card
     stream   one running decoder        pool  all of them, plus recent frames
     proxy    a small copy of a video where every frame can be read by itself, made in the background
+    timecode  the time of day that a camera or recorder wrote into its file
     steady   how the camera of a file moves and how bright its frames are, found once and kept in the cache
     people   finds people for "No background", from the playhead on, kept in the cache picture by picture     people/net  the network that does it, only sums
     trace    follows a marked thing through a file in the background     tracker  how it is found from picture to picture, only math
@@ -67,7 +69,7 @@ src/
     spectral noise, echo, voice      isolate  only the voice, a small trained network      clean  hum, clicks, wind    declip  recordings that were too loud    room  more of the quiet of a recording    learn  effects that listen first
     speakers surround and folding down    limiter    spectrum  the Fourier transform
     record   microphone to file      drive  levels that pictures and values follow    listen  hits in a part of the spectrum, and where they stand out
-    beats    alike  every sound like one that was pointed at    sync  recordings by their sound    remix  music to a length    repair  painted spectrogram
+    beats    alike  every sound like one that was pointed at    sync  recordings by their sound, any number of them    remix  music to a length    repair  painted spectrogram
   capture/   recording the screen: the whole recording and its clock (mod), an ffmpeg for each picture (film), which screens there
              are and a key that is heard everywhere (screens). The panel is ui/record/screen.rs
   export/    format (with the profiles of ProRes and DNxHR), encoders, settings, run, captions (caption files, read and written),
@@ -79,6 +81,7 @@ src/
     speech    the window "Captions from speech"
     export/  the export window, queue: the exports that wait, each with the project as it was
     scopes   the panel for them
+    multicam  the window that puts cameras in step, all of them at once in the player, their pictures on the timeline
     alike    "Find sounds like this": the bar above the timeline and the lines on the wave
     listen   the rows of a loop that listens, with the equaliser
     tracing  things that are followed: jobs, corrections, blur and names. The player marks them in preview/trace, the list is in inspector/trace
@@ -108,6 +111,7 @@ Lower folders never use higher ones: `model` knows nothing else, `ui` may use ev
 - **Changing the project** in the ui happens through `ed.edit()`. Undo is automatic: `ed.settle()` makes one step of everything that changed once the mouse is up and no text field is active. Never push undo steps by hand.
 - **One timeline is open** and its tracks are `Project::tracks`. All others lie in a `Media` with a `line`, and opening one changes places with it. So code that works on "the project" works on the open timeline. What concerns all of it, like removing a file, goes through `in_all_lines` or `all_tracks`. Going to another timeline is no step for undo, every step knows where it was made.
 - **A compound clip is a clip whose file is a timeline.** The renderer draws that on a clear canvas (`Renderer::nested`), and its sound is a mix in the `Bank`, under a path that changes with everything one can hear in it. While a timeline is open its item holds an empty stand-in, so look at the ones around it through `open_line` on a copy.
+- **A multicam clip is a compound clip** (`Media::cams`) in which every video track is a camera. `Clip::camera` names the track that is seen, `Insides` hides the others before anything is drawn. So a cut between cameras is a cut, and nobody else has to know about cameras. The sound is the mix of the timeline inside, in which one track is heard: it is the same for every camera.
 - **Decoders and textures are kept by `Renderer::key`,** not by the id of a clip: a clip inside of a compound clip can be on screen twice, at different moments.
 - **Dragging** uses `ed.redo_drag(|p| ...)`: start again from the project before the drag and apply the whole distance. No small steps that add up.
 - **The playhead is where the sound is.** `Player` counts samples at any speed, with or without a sound card, and `ed.head()` asks it. Pictures that come too late are left out, sound never waits. `pool.step` tells the decoders the direction and speed.

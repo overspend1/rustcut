@@ -218,6 +218,13 @@ fn cut_at(p: &Project, id: Id, start: bool) -> Option<(BTreeSet<Id>, i64)> {
     Some((ids.collect(), at))
 }
 
+/// Between two cameras only the picture changes, so the cut is what one takes hold of. Shift trims one side as elsewhere.
+fn camera_cut(p: &Project, id: Id, start: bool) -> bool {
+    let Some((t, i)) = p.find(id) else { return false };
+    let (track, i) = (&p.tracks[t], if start { i.wrapping_sub(1) } else { i });
+    track.clips.get(i).zip(track.clips.get(i.wrapping_add(1))).is_some_and(|(a, b)| p.is_camera_cut(a, b))
+}
+
 /// selection, cursor and the start of a drag
 pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, area: &Response) {
     let (m, origin) = ui.input(|i| (i.modifiers, i.pointer.press_origin()));
@@ -244,7 +251,11 @@ pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, are
         let icon = match part {
             Part::Fade { .. } => CursorIcon::PointingHand,
             Part::Mark(_) => CursorIcon::Grab,
-            Part::Edge { start } if m.command && !m.shift && !m.alt && cut_at(&ed.p, id, start).is_some() => CursorIcon::ResizeColumn,
+            Part::Edge { start }
+                if !m.shift && !m.alt && (m.command || camera_cut(&ed.p, id, start)) && cut_at(&ed.p, id, start).is_some() =>
+            {
+                CursorIcon::ResizeColumn
+            }
             Part::Edge { .. } if m.command && !m.alt => CursorIcon::ResizeEast,
             Part::Edge { .. } if !m.alt => CursorIcon::ResizeHorizontal,
             Part::Key(_) | Part::Speed(Some(_)) => CursorIcon::Move,
@@ -328,10 +339,12 @@ pub(super) fn begin(ed: &mut Editor, v: &mut View, l: &Lanes, ui: &egui::Ui, are
             match part {
                 Part::Fade { start } => Grip::Fade { id, start },
                 Part::Mark(i) => Grip::Marker(Mark::Clip(id, i)),
-                Part::Edge { start } if !m.alt => match cut_at(&ed.p, id, start).filter(|_| m.command && !m.shift) {
-                    Some((ids, at)) => Grip::Cut { ids, at },
-                    None => edge(ed, id, start, m.command),
-                },
+                Part::Edge { start } if !m.alt => {
+                    match cut_at(&ed.p, id, start).filter(|_| (m.command || camera_cut(&ed.p, id, start)) && !m.shift) {
+                        Some((ids, at)) => Grip::Cut { ids, at },
+                        None => edge(ed, id, start, m.command),
+                    }
+                }
                 Part::Key(t) => Grip::Level { id, key: Some(t) },
                 Part::Speed(i) if !m.alt => match grab_speed(&ed.p, l, id, i, pos.x) {
                     Some((i, bend)) => Grip::Speed { id, i, bend },

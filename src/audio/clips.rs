@@ -20,6 +20,7 @@ struct Piece<'a> {
     /// Frames of the transition at the start and of the one after it, each before and after the cut.
     lead: Option<(i64, i64)>,
     next: Option<(i64, i64)>,
+    goes_on: [bool; 2],
     open: bool,
     shut: bool,
     fps: Fps,
@@ -53,6 +54,7 @@ impl<'a> Piece<'a> {
             last: p.fps.sample(c.end() + late),
             lead,
             next,
+            goes_on: [before.is_some_and(|b| p.goes_on(b, c)), after.is_some_and(|n| p.goes_on(c, n))],
             open: !whole[0] && (missing.0 > 0 || lead.is_none() && !before.is_some_and(|b| p.sounds(b))),
             shut: !whole[1] && (next.is_some_and(|t| late < t.1) || next.is_none() && !after.is_some_and(|n| p.sounds(n))),
             fps: p.fps,
@@ -66,11 +68,13 @@ impl<'a> Piece<'a> {
         // no ears here: a sound that is not decoded yet would change the result, see `Slot::heard`
         let value = |v| self.p.value(c, v, t, &|_, _| None);
         let mut g = value(Param::Volume) * c.fade(t.clamp(0.0, c.len as f64));
+        // two different sounds add up to the same loudness, twice the same one has to add up to itself
+        let share = |x: f32, same: bool| if same { x.max(0.0).powi(2) } else { x.max(0.0) };
         if let Some((a, b)) = self.lead.filter(|l| t < l.1 as f64) {
-            g *= ((t + a as f64) as f32 / (a + b) as f32 * std::f32::consts::FRAC_PI_2).sin().max(0.0);
+            g *= share(((t + a as f64) as f32 / (a + b) as f32 * std::f32::consts::FRAC_PI_2).sin(), self.goes_on[0]);
         }
         if let Some((a, b)) = self.next.filter(|n| t >= (c.len - n.0) as f64) {
-            g *= ((t - (c.len - a) as f64) as f32 / (a + b) as f32 * std::f32::consts::FRAC_PI_2).cos().max(0.0);
+            g *= share(((t - (c.len - a) as f64) as f32 / (a + b) as f32 * std::f32::consts::FRAC_PI_2).cos(), self.goes_on[1]);
         }
         if self.open {
             g *= ((s - self.early) as f32 / EDGE as f32).min(1.0);
