@@ -1,3 +1,4 @@
+use crate::lock::Mutex;
 use crate::media::*;
 use crate::model::*;
 use std::collections::{HashMap, HashSet};
@@ -5,8 +6,8 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
@@ -303,7 +304,7 @@ impl Proxies {
                 // those that are there already do not wait in line
                 new.retain(|p| file(p).and_then(|f| p.load(&f)).is_none());
                 while !new.is_empty() {
-                    let _turn = shop.turn.lock().unwrap_or_else(|e| e.into_inner());
+                    let _turn = shop.turn.lock().unwrap();
                     // an hour of film takes minutes, so the one somebody works with goes before the others
                     let next = (0..new.len()).rev().max_by_key(|i| new[*i].wanted.load(Ordering::Relaxed)).unwrap_or(0);
                     let p = new.remove(next);

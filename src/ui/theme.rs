@@ -189,11 +189,11 @@ pub fn fonts() -> egui::FontDefinitions {
 
 /// Finds a font of this computer for letters that ours do not have, once such a letter is on the screen. Emoji are ours.
 #[derive(Default)]
-struct Others(std::sync::Mutex<Option<Text>>);
+struct Others(crate::lock::Mutex<Option<Text>>);
 
 impl FontProvider for Others {
     fn font_for(&self, r: &FallbackRequest<'_>) -> Option<FontInsert> {
-        let mut text = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut text = self.0.lock().unwrap();
         let (name, data, index) = text.get_or_insert_default().font_for(r.cluster)?;
         let family = InsertFontFamily { family: r.family.clone(), priority: FontPriority::Lowest };
         Some(FontInsert::new(&name, FontData::from_blob(data, index), vec![family]))

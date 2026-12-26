@@ -1,9 +1,9 @@
 //! When rustcut runs into a bug of its own: say so, go on, and make it easy to report.
 use crate::checkup::tidy;
+use crate::lock::Mutex;
 use crate::ui::widgets::{big, main, modal};
 use crate::ui::{Editor, export, theme};
 use eframe::egui::{self, RichText, ScrollArea};
-use std::sync::Mutex;
 
 /// what went wrong and was not shown yet, with the place in the code
 static SEEN: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
@@ -24,7 +24,7 @@ pub fn watch(ctx: &egui::Context) {
 }
 
 fn note(what: String, place: String) {
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut seen = SEEN.lock().unwrap();
     // one that comes back with every picture is one
     if seen.len() < 10 && !seen.iter().any(|s| s.1 == place) {
         seen.push((what, place));
@@ -63,7 +63,7 @@ fn issue(report: &str) -> String {
 }
 
 pub fn show(ed: &mut Editor, ctx: &egui::Context) {
-    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let seen = SEEN.lock().unwrap().clone();
     if seen.is_empty() {
         return;
     }
@@ -99,7 +99,7 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
         });
     });
     if r.should_close() {
-        SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        SEEN.lock().unwrap().clear();
     }
 }
 
