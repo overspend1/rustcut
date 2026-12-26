@@ -179,7 +179,7 @@ fn cameras_at_other_speeds_and_backwards() {
 
 #[test]
 fn a_plan_of_cameras_becomes_cuts() {
-    let (mut p, id, m) = wedding();
+    let (mut p, id, _) = wedding();
     p.fill_with_cameras(id);
     let whole = p.clone();
     let plan = [(0.0, 0), (15.0, 2), (30.0, 0), (42.0, 2), (50.0, 0)];
