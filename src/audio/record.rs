@@ -7,8 +7,8 @@ use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// in the name of a file that is still being written, a crash leaves it behind
@@ -242,6 +242,12 @@ struct Inner {
     clock: Option<Clock>,
     /// nothing comes while nothing is heard, that is no fault
     patient: bool,
+    /// samples that wait for the disk
+    behind: Arc<AtomicUsize>,
+    /// samples that did not fit in there any more and become silence
+    hole: usize,
+    /// that has happened in this recording
+    slow: bool,
     /// samples since the recording began
     count: i64,
     /// loudest of the recording
@@ -250,6 +256,9 @@ struct Inner {
     /// kept for measuring the delay, with the clock of the sound card
     probe: Option<(Vec<f32>, Marks)>,
 }
+
+/// a disk that hangs for longer than this many seconds costs sound, or all of it would pile up in memory
+const PATIENCE: usize = 60;
 
 /// what goes into the file: silence, then sound. Or at the end how many samples there really were in a second
 enum Piece {
@@ -412,11 +421,22 @@ impl Tape {
             Some(c) if open => c.fit(when, count, block.len(), rate as f64),
             _ => (0, 0),
         };
-        if t.file.as_ref().is_some_and(|f| f.send(Piece::Sound(silence, block[skip..].to_vec())).is_ok()) {
+        let new = block.len() - skip;
+        let full = open && t.behind.load(Relaxed) + new > PATIENCE * rate as usize;
+        if full {
+            (t.hole, t.slow) = (t.hole + silence + new, true);
+        }
+        let hole = t.hole;
+        let send = |f: &Sender<Piece>| f.send(Piece::Sound(hole + silence, block[skip..].to_vec())).is_ok();
+        if full || t.file.as_ref().is_some_and(send) {
+            if !full {
+                t.hole = 0;
+                t.behind.fetch_add(new, Relaxed);
+            }
             if let Some(at) = at {
                 t.marks.add(at, count, rate, late);
             }
-            t.count += (silence + block.len() - skip) as i64;
+            t.count += (silence + new) as i64;
             t.top = [t.top[0].max(top[0]), t.top[1].max(top[1])];
         }
         if let Some((all, marks)) = &mut t.probe {
@@ -453,6 +473,8 @@ impl Tape {
         let mut wav = Wav::new(file, t.rate, t.mono).map_err(bad)?;
         let (tx, rx) = channel();
         let (say, done) = channel();
+        let behind = Arc::new(AtomicUsize::new(0));
+        (t.behind, t.hole, t.slow) = (behind.clone(), 0, false);
         std::thread::spawn(move || {
             // the file is closed when this is over, only then it can get another name on every system
             let write = move || -> std::io::Result<()> {
@@ -464,6 +486,7 @@ impl Tape {
                                 wav.push(&vec![[0.0; 2]; (silence - at).min(SR as usize)])?;
                             }
                             wav.push(&block)?;
+                            behind.fetch_sub(block.len(), Relaxed);
                         }
                         Piece::Rate(rate) => wav.rate(rate)?,
                     }
@@ -495,6 +518,9 @@ impl Recording {
         let (marks, top, first) = {
             let mut t = self.tape.lock();
             let mut first = 0.0;
+            if let Some(file) = t.file.as_ref().filter(|_| t.hole > 0) {
+                let _ = file.send(Piece::Sound(t.hole, vec![]));
+            }
             if let (Some(c), Some(file)) = (t.clock.take(), &t.file) {
                 let rate;
                 (rate, first) = c.result(t.count, t.rate);
@@ -508,8 +534,8 @@ impl Recording {
             t.file = None; // the writer sees that and finishes
             (std::mem::take(&mut t.marks), t.top, first)
         };
-        let end = self.done.recv_timeout(Duration::from_secs(10));
-        let trouble = trouble.or_else(|| end.ok().and_then(|r| r.err()));
+        let end = closed(&self.done, Duration::from_secs(10));
+        let trouble = trouble.or(end);
         let start = marks.start().map(|(plain, said)| delay.map_or(said, |d| plain - d * SR as f64).round() as i64);
         let quiet = |a: f32, b: f32| a < b * 0.01;
         let side = match top {
@@ -522,9 +548,21 @@ impl Recording {
     }
 }
 
+/// Wait until the file is whole, or say what is wrong with it.
+fn closed(done: &Receiver<Result<(), String>>, most: Duration) -> Option<String> {
+    match done.recv_timeout(most) {
+        Ok(r) => r.err(),
+        Err(RecvTimeoutError::Timeout) => Some(t!("The disk is so slow that the end of the recording may be missing.").into()),
+        Err(RecvTimeoutError::Disconnected) => Some(t!("rustcut hit a bug while recording, the end may be missing.").into()),
+    }
+}
+
 impl Tape {
     fn read_lost(&self) -> Option<String> {
         let t = self.lock();
+        if t.slow {
+            return Some(t!("The disk is too slow to keep up with the sound.").into());
+        }
         t.lost.clone().or_else(|| {
             let gone = !t.patient && t.fed.is_some_and(|f| f.elapsed() > Duration::from_secs(2));
             gone.then(|| t!("No sound comes from the microphone any more. Is it still plugged in?").into())
@@ -819,6 +857,29 @@ pub(super) mod tests {
         let end = c.output().unwrap().stdout;
         assert_eq!((end.len(), i16::from_le_bytes([end[0], end[1]])), (24000 * 4, 16383)); // half as loud as it can be
         crate::media::tests::clear(&d);
+    }
+
+    #[test]
+    fn a_disk_that_hangs_does_not_fill_the_memory() {
+        let (tape, (tx, rx), (say, done)) = (Tape::fake(1000, true), channel(), channel());
+        tape.lock().file = Some(tx);
+        let mut rec = Recording { path: "nowhere.wav".into(), tape: tape.clone(), done, trouble: None };
+        let speak = |blocks: usize| (0..blocks).for_each(|_| tape.speak(&[[0.5; 2]; 100], 0.0, None));
+        speak(PATIENCE * 10);
+        assert_eq!(rec.trouble(), None);
+        speak(50);
+        assert_eq!(rec.trouble().as_deref(), Some("The disk is too slow to keep up with the sound."));
+        // the disk is back: what did not fit is silence, so all that follows is where it belongs
+        let got = rx.try_iter().count();
+        assert_eq!(got, PATIENCE * 10);
+        tape.lock().behind.store(0, Relaxed);
+        speak(1);
+        assert!(matches!(rx.try_recv(), Ok(Piece::Sound(5000, b)) if b.len() == 100));
+        assert_eq!(tape.lock().count, PATIENCE as i64 * 1000 + 5100);
+        // a file that is not closed in time is not whole, nor is one whose writer is gone
+        assert!(closed(&rec.done, Duration::from_millis(5)).unwrap().contains("slow"));
+        drop(say);
+        assert!(closed(&rec.done, Duration::from_millis(5)).unwrap().contains("bug"));
     }
 
     #[test]

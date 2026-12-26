@@ -280,7 +280,10 @@ fn record(
     }
     for (role, s) in sounds {
         match s.stop(None).and_then(|f| Ok((probe(&f.path)?, f))) {
-            Ok((media, f)) => parts.push(Part { role, media, src: from - zero - f.first, side: f.side }),
+            Ok((media, f)) => {
+                trouble.extend(f.trouble.filter(|e| !trouble.contains(e)));
+                parts.push(Part { role, media, src: from - zero - f.first, side: f.side })
+            }
             Err(e) => trouble.push(e),
         }
     }
