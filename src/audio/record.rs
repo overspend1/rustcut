@@ -469,12 +469,16 @@ impl Tape {
     pub fn record_into(&self, path: PathBuf, zero: Option<f64>) -> Result<Recording, String> {
         let bad = |e: std::io::Error| tf!("Could not record into {}: {}", path.display(), plain(&e));
         let file = File::options().write(true).create_new(true).open(&path).map_err(bad)?;
-        let mut t = self.lock();
-        let mut wav = Wav::new(file, t.rate, t.mono).map_err(bad)?;
+        let (rate, mono) = {
+            let t = self.lock();
+            (t.rate, t.mono)
+        };
+        // not with the lock: this writes to the disk, and the microphone would wait for it
+        let mut wav = Wav::new(file, rate, mono).map_err(bad)?;
         let (tx, rx) = channel();
         let (say, done) = channel();
-        let behind = Arc::new(AtomicUsize::new(0));
-        (t.behind, t.hole, t.slow) = (behind.clone(), 0, false);
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let behind = waiting.clone();
         std::thread::spawn(move || {
             // the file is closed when this is over, only then it can get another name on every system
             let write = move || -> std::io::Result<()> {
@@ -495,6 +499,8 @@ impl Tape {
             };
             let _ = say.send(write().map_err(|e| tf!("The recording stopped: {}", plain(&e))));
         });
+        let mut t = self.lock();
+        (t.behind, t.hole, t.slow) = (waiting, 0, false);
         (t.file, t.count, t.top, t.marks) = (Some(tx), 0, [0.0; 2], Marks::default());
         t.clock = zero.map(|zero| Clock { zero, early: vec![], now: None });
         drop(t);
