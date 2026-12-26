@@ -226,6 +226,7 @@ fn item(ed: &Editor, ui: &mut Ui, m: &Media, missing: bool, list: bool, rect: Re
     let id = egui::Id::unique(("media", m.id));
     let r = ui.interact(rect, id, Sense::click_and_drag());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, m.shown()));
+    crate::ui::tutorial::spot(ui, ("file", m.id), rect);
     let over = r.contains_pointer();
     let paint = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     if over && list {
@@ -356,7 +357,8 @@ pub fn picture(ed: &Editor, paint: &Painter, rect: Rect, m: &Media, at: Option<f
             let k = (rect.width() / s.aspect).min(rect.height());
             // without mouse a moment from inside the file, the first frame is often black
             let secs = at.unwrap_or(0.1) as f64 * m.dur;
-            paint.image(s.tex.id(), Rect::from_center_size(rect.center(), vec2(k * s.aspect, k)), s.uv(secs), Color32::WHITE);
+            let (tex, uv) = ed.picture_of(m, secs, m.dur / rect.width() as f64, rect.width()).unwrap_or((s.tex.id(), s.uv(secs)));
+            paint.image(tex, Rect::from_center_size(rect.center(), vec2(k * s.aspect, k)), uv, Color32::WHITE);
         }
     } else {
         wave(ed, paint, rect, m);
@@ -485,7 +487,7 @@ fn details(ed: &Editor, view: &mut View) {
     let n = ed.p.uses(m.id);
     lines.push((t!("Used"), if n == 1 { t!("once").into() } else { tf!("{n} times") }));
     if !m.is_line() {
-        lines.push((t!("File"), m.path.display().to_string()));
+        lines.push((t!("File"), crate::model::away::shown(&m.path).display().to_string()));
     }
     let r = modal(&ed.ctx, "media details", 360.0, |ui| {
         ui.add(egui::Label::new(RichText::new(seen(&m.shown())).heading()).truncate());

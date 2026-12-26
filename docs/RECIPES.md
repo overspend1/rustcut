@@ -36,6 +36,7 @@ How the common jobs are done here. If a recipe is wrong, fix the recipe too.
 | ask a web address for something small, with a secret in the header | `update::ask`, small files from it: `update::get`. Both use the proxy of the settings |
 | who has to be named for a video | `p.credits(timeline)`, `credit_text` |
 | a file dialog | `ed.ask(Ask::...)` |
+| point at a button in the tutorial | `tutorial::spot(ui, name, rect)` where it is drawn, those of the toolbar and the player do so already. A step is a branch in `Tour::now`, `a_new_person_goes_through_the_tutorial` does it with the mouse |
 | start ffmpeg | `media::ffmpeg()`, a file to read: `media::open(&mut c, path)`, one that may hang: `media::within(c, most)` |
 | move the playhead by hand, with its sound | `ed.scrub(frame)`, by a command that only goes there: `ed.seek` |
 | play a few seconds of a clip to try something | `ed.listen_to(id)`, the playhead comes back |
@@ -267,6 +268,7 @@ A field in ui/settings/mod.rs with a default, a `row` in window.rs with words pe
 
 - `media::tests::dir("name")` gives a folder, `make(args, out)` runs ffmpeg, `counter(fps, n)` is a video whose grey tells its frame number: `16 + 2 * n`.
 - `export::tests::put` places a file on a track, `go` exports a project.
+- A strange file from a user, or a new thing one can do to a clip: a `Recipe` or a `changed(..)` in `src/ui/agree.rs`. Player, small copy, small pictures, wave, scopes, export and saved picture then have to agree about it.
 - `render/tests.rs` draws a frame and compares pixels, `audio/tests.rs` has a `Studio` with computed tones and `level()`.
 - Prefer a number that must come out over "it does not crash". Make the test fail once on purpose.
 - On the build machine `cargo` waits in line with everybody else (tools/queue/cargo), also behind `timeout`. The time it waits counts for the `timeout`.
