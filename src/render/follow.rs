@@ -56,7 +56,7 @@ impl Leads {
         p.live(c, t, &|what, t| {
             // from the middle of the frame, like the pictures that move with the sound
             let v = self.bank.ask(p, what, t + 0.5, self.wait).ok();
-            self.deaf.set(self.deaf.get() || v.is_none());
+            self.deaf.set(self.deaf.get() || v.is_none() || self.bank.was_old());
             v
         })
     }

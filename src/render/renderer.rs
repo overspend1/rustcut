@@ -1752,7 +1752,7 @@ impl Renderer {
     /// Draw what moves with the sound as the picture of a clip. The last one stays while the sound is decoded.
     fn visual(&mut self, p: &Project, id: Id, v: &Visual, frame: i64, size: (u32, u32), wait: bool) -> bool {
         let heights = heights(&self.sound, p, v, frame, wait);
-        let ready = heights.is_ok();
+        let (ready, newest) = (heights.is_ok(), !self.sound.was_old());
         let heights = heights.unwrap_or_else(|_| vec![0.0; v.count as usize]);
         if !ready && self.pictures.contains_key(&id) {
             return false;
@@ -1762,7 +1762,7 @@ impl Renderer {
         let old = old.filter(|t| t.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT));
         let tex = self.visuals.draw(&self.gpu, v, &heights, p.fps.secs(frame), size, old);
         self.drawn(id, tex, true);
-        ready
+        ready && newest
     }
 
     /// Draw a material as the picture of a clip. Without anything transparent it counts as a full one, like a video.

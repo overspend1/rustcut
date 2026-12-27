@@ -88,7 +88,16 @@ impl Seat {
 
 /// Decoded sounds by file and what was done to them, made in the background. A compound clip's sound is the mix of its timeline.
 #[derive(Clone, Default)]
-pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar, Mutex<Vec<Alone>>)>);
+pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar, Mutex<Vec<Alone>>)>, Old);
+
+/// Whether this one gave a mix of before its last change. A clone has not.
+#[derive(Default)]
+struct Old(AtomicBool);
+impl Clone for Old {
+    fn clone(&self) -> Old {
+        Old::default()
+    }
+}
 
 /// a track as it was, and `Project::alone` for it: that is asked for in every picture
 type Alone = (Track, Fps, Vec<PathBuf>, Option<Arc<(Project, Media)>>);
@@ -139,7 +148,11 @@ impl Bank {
                 Some(q) => mixed(seat, q, &key.0, how, channels, &repairs),
                 None => decode(&key.0, how, channels, &repairs),
             });
-            let r = made.unwrap_or_else(|| Err(t!("rustcut hit a bug with this file").into()));
+            let r = made.unwrap_or_else(|| Err(t!("rustcut hit a bug with this file").into())).map(Arc::new);
+            if let (true, Ok(pcm)) = (why == SEEN && inside.is_some(), &r) {
+                // or what moves with it would stop until its spectrum is there
+                pcm.bands(true);
+            }
             let mut slots = bank.0.0.lock().unwrap();
             if r.is_ok() && inside.is_some() {
                 // Nobody asks for what it sounded like before, unless something still plays or exports that.
@@ -152,7 +165,7 @@ impl Bank {
                     keep
                 });
             }
-            let got = Some(r.map(Arc::new));
+            let got = Some(r);
             slots.insert(key, Slot { n, got, job: None, turn: Turn::Off, wanted: [None; 2], line, told: false });
             bank.hire(&mut slots);
             bank.0.1.notify_all();
@@ -292,11 +305,20 @@ impl Bank {
         let busy =
             self.0.0.lock().unwrap().iter().any(|(k, s)| s.line && s.got.is_none() && k.0 != m.path && k.0.parent() == m.path.parent());
         let now = if busy { self.peek(m, how) } else { self.want(q, m, how, &[], SEEN) };
+        if now.is_none() {
+            self.1.0.store(true, Ordering::Relaxed);
+        }
         match now.or_else(|| self.before(m, how)) {
             Some(pcm) => Ok(Some(pcm)),
             None if self.error(m, how).is_some() => Ok(None),
             None => Err(Wait),
         }
+    }
+
+    /// Did it answer with a sound of before the last change since somebody asked this? Then the right one is being made, or will be
+    /// when somebody asks again.
+    pub fn was_old(&self) -> bool {
+        self.1.0.swap(false, Ordering::Relaxed)
     }
 
     pub fn error(&self, m: &Media, how: Heard) -> Option<String> {

@@ -67,3 +67,40 @@ fn visualisers_show_the_sound() {
     assert!(lit(&px, 0..80, 0..150) > 1000);
     crate::media::tests::clear(&d);
 }
+
+/// While the player stands still and a knob is turned: it says that its picture is not the last one until it is.
+#[test]
+fn a_visualiser_ends_with_the_newest_sound() {
+    let d = dir("visual_new");
+    let gpu = Gpu::headless().unwrap();
+    let song = d.join("deep.wav");
+    make(&["-f", "lavfi", "-i", "sine=80:r=48000:d=20"], &song);
+    let mut p = Project { w: 320, h: 200, magnetic: false, ..Default::default() };
+    p.media.push(Media { id: 50, ..crate::media::probe(&song).unwrap() });
+    p.next_id = 51;
+    let (_, c) = p.clip_from(50, 0).unwrap();
+    p.tracks[1].clips.push(c);
+    let v = Visual { count: 16, high: 1.0, smooth: 0.0, ..Default::default() };
+    p.tracks[0].clips.push(Clip::new(60, Kind::Visual(v), 0, 90));
+    let turned = |db: f32| {
+        let mut p = p.clone();
+        p.tracks[1].effects = vec![Effect::new(Fx::Eq(Eq::with(&[(1, 1000.0, db)])))];
+        p
+    };
+    let shot = |r: &mut Renderer, p: &Project, wait: bool| {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !r.draw(p, 30, (320, 200), wait) {
+            assert!(!wait && std::time::Instant::now() < end, "never gets ready");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        r.grab(false).read(&gpu).unwrap()
+    };
+    let mut r = Renderer::new(gpu.clone());
+    let first = shot(&mut r, &turned(0.0), false);
+    // quicker than the mixes are made
+    [-6.0, -12.0].iter().for_each(|db| _ = r.draw(&turned(*db), 30, (320, 200), false));
+    let last = shot(&mut r, &turned(-24.0), false);
+    let right = shot(&mut Renderer::new(gpu.clone()), &turned(-24.0), true);
+    assert!(last == right && last != first);
+    crate::media::tests::clear(&d);
+}
