@@ -5379,6 +5379,9 @@ msgstr "Просите о помощи, вам помогут"
 msgid "New project"
 msgstr "Новый проект"
 
+msgid "New thumbnail"
+msgstr "Новая миниатюра"
+
 msgid "New from a template"
 msgstr "Новый проект из шаблона"
 
@@ -5919,6 +5922,9 @@ msgstr "lufs измеритель"
 
 msgid "undo list"
 msgstr "отмена список"
+
+msgid "cover poster snapshot"
+msgstr "обложка превью постер снимок"
 
 msgid "capcut preset slots placeholder reuse"
 msgstr "шаблон заготовка капкат пресет места"
@@ -7080,6 +7086,9 @@ msgstr "Сохранить проект"
 msgid "It has no name yet, so it would be lost."
 msgstr "У него ещё нет имени, поэтому он пропадёт."
 
+msgid "Create"
+msgstr "Создать"
+
 msgid "Discard"
 msgstr "Не сохранять"
 
@@ -7223,6 +7232,35 @@ msgstr "{}, {}. Не сохранён при закрытии rustcut"
 
 msgid "Throw this draft away"
 msgstr "Удалить этот черновик"
+
+# ---------- ui/files/thumbnail.rs ----------
+
+msgid "Picture at the playhead"
+msgstr "Кадр под плейхедом"
+
+msgid "Blank background"
+msgstr "Пустой фон"
+
+msgid "A copy of the frame goes next to the new project as a PNG."
+msgstr "Копия кадра в формате PNG сохранится рядом с новым проектом."
+
+msgid "The new project starts with a black background you can change."
+msgstr "В новом проекте будет чёрный фон. Его можно изменить."
+
+msgid "Finish recording or choosing files before making a thumbnail"
+msgstr "Чтобы создать миниатюру, сначала завершите запись или выбор файлов"
+
+msgid "Thumbnail"
+msgstr "Миниатюра"
+
+msgid "The project changed. Please make the thumbnail again."
+msgstr "Проект изменился. Создайте миниатюру ещё раз."
+
+msgid "Add text or shapes, then choose Save this frame as a picture under View in the player."
+msgstr "Добавьте текст или фигуры, затем в меню «Вид» под плеером выберите «Сохранить этот кадр картинкой»."
+
+msgid "Saving the picture…"
+msgstr "Сохраняем картинку…"
 
 # ---------- ui/files/title.rs ----------
 
@@ -12022,6 +12060,9 @@ msgstr "Картинка мягче, для слабых компьютеров 
 
 msgid "Makes none and saves the space, scrubbing gets slower"
 msgstr "Не делает их и экономит место, перемотка медленнее"
+
+msgid "Saved {} ({})"
+msgstr "Сохранено {} ({})"
 
 msgid "the picture was not saved"
 msgstr "картинка не сохранена"

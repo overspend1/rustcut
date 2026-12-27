@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum Action {
     New,
+    NewThumbnail,
     Templates,
     Open,
     Projects,
@@ -145,6 +146,7 @@ impl Action {
         use Action::*;
         &[
             New,
+            NewThumbnail,
             Templates,
             Open,
             Projects,
@@ -285,6 +287,7 @@ impl Action {
     pub fn info(self) -> (&'static str, &'static str) {
         match self {
             Action::New => ("New project", "Ctrl+N"),
+            Action::NewThumbnail => ("New thumbnail", ""),
             Action::Templates => ("New from a template", ""),
             Action::SaveTemplate => ("Save as a template", ""),
             Action::Open => ("Open project", "Ctrl+O"),
@@ -478,6 +481,7 @@ impl Action {
             Action::ShowTones => "spectrogram spectral",
             Action::ShowLoudness => "lufs meter",
             Action::ShowHistory => "undo list",
+            Action::NewThumbnail => "cover poster snapshot",
             Action::Templates | Action::SaveTemplate => "capcut preset slots placeholder reuse",
             Action::FillRoom => "room tone",
             Action::CopyCredits => "freesound attribution licence author description",
@@ -496,6 +500,7 @@ impl Editor {
         let second = self.p.fps.f64().round() as i64;
         match a {
             Action::New => self.new_project(),
+            Action::NewThumbnail => self.new_thumbnail(),
             Action::Templates => self.show_templates(),
             Action::SaveTemplate => self.save_template(),
             Action::Open => self.ask(Ask::Open),

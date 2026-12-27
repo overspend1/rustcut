@@ -51,11 +51,14 @@ pub fn run(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Prog
         prog.done.store(0, Ordering::Relaxed);
         r = job(&Settings { encoder: slow.to_string(), ..set.clone() });
     }
-    let _ = std::fs::remove_file(&sound);
-    let _ = std::fs::remove_file(sound.with_extension("chapters"));
-    (0..set.captions.len()).for_each(|n| _ = std::fs::remove_file(text_file(&sound, n)));
+    // A single picture creates none of these. A file with that name belongs to somebody else.
+    if set.format != Format::Png {
+        let _ = std::fs::remove_file(&sound);
+        let _ = std::fs::remove_file(sound.with_extension("chapters"));
+        (0..set.captions.len()).for_each(|n| _ = std::fs::remove_file(text_file(&sound, n)));
+    }
     let r = match r {
-        Ok(()) => put(&part, &set.path, set.folder(), set.replace),
+        Ok(()) => put(&part, set),
         Err(e) => {
             let _ = if set.folder() { std::fs::remove_dir_all(&part) } else { std::fs::remove_file(&part) };
             Err(e)
@@ -163,21 +166,43 @@ pub fn free_beside(path: &Path, folder: bool, taken: impl Fn(&Path) -> bool) -> 
     (2..1000).map(|n| path.with_file_name(format!("{stem} {n}{ext}"))).find(|p| !p.exists() && !taken(p))
 }
 
+/// A picture may have got there while we were drawing this one. Never replace it, even a broken link.
+fn new_picture(part: &Path, to: &Path) -> std::io::Result<()> {
+    if let Err(e) = std::fs::hard_link(part, to) {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            return Err(e);
+        }
+        // Some removable drives have no hard links. Only write into a file we created ourselves.
+        let mut from = std::fs::File::open(part)?;
+        let mut out = std::fs::File::create_new(to)?;
+        std::io::copy(&mut from, &mut out)?;
+        out.sync_all()?;
+    }
+    let _ = std::fs::remove_file(part);
+    Ok(())
+}
+
 /// Give the finished file or folder its name, and say which one it got: one with a number when the name is taken and it may not
 /// `replace` that. Windows does not let go of files that a player has open, nor of new ones while a virus scanner looks at them.
-fn put(part: &Path, path: &Path, folder: bool, replace: bool) -> Result<PathBuf, String> {
+fn put(part: &Path, set: &Settings) -> Result<PathBuf, String> {
+    let (path, folder, replace) = (&set.path, set.folder(), set.replace);
+    let picture = set.format == Format::Png && !replace;
+    let failed = |why: String| tf!("everything is written, but it could not get its name: {why}. It is {}", part.display());
     let mut why = t!("there are too many files with this name").to_string();
     for _ in 0..50 {
         let free = (replace && !folder || !path.exists()).then(|| path.to_path_buf());
-        for to in free.into_iter().chain(free_beside(path, folder, |_| false)) {
-            match std::fs::rename(part, &to) {
+        let taken = |p: &Path| picture && p.symlink_metadata().is_ok();
+        for to in free.into_iter().chain(free_beside(path, folder, taken)) {
+            let result = if picture { new_picture(part, &to) } else { std::fs::rename(part, &to) };
+            match result {
                 Ok(()) => return Ok(to),
+                Err(e) if picture && e.kind() != std::io::ErrorKind::AlreadyExists => return Err(failed(plain(&e))),
                 Err(e) => why = plain(&e),
             }
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(tf!("everything is written, but it could not get its name: {why}. It is {}", part.display()))
+    Err(failed(why))
 }
 
 /// chapters the way ffmpeg reads them
@@ -519,18 +544,70 @@ fn work(project: &Project, set: &Settings, gpu: Gpu, bank: &Bank, prog: &Progres
 }
 
 #[test]
+fn a_png_leaves_other_files_alone_even_if_it_fails_or_stops() {
+    let d = crate::media::tests::dir("png-neighbours");
+    let p = Project { w: 64, h: 36, ..Default::default() };
+    let gpu = Gpu::headless().unwrap();
+    let mut set = Settings::new(&p, d.join("cover.png"), Format::Png);
+    set.captions.push("English".into());
+    let others = ["cover.part.sound", "cover.part.chapters", "cover.part.0.srt"].map(|s| d.join(s));
+    for file in &others {
+        std::fs::write(file, b"keep").unwrap();
+    }
+    for (width, cancel) in [(1, false), (64, true), (64, false)] {
+        let prog = Progress::default();
+        prog.stop.store(cancel, Ordering::Relaxed);
+        set.w = width;
+        run(&p, &set, gpu.clone(), &Bank::default(), &prog);
+        let result = prog.end.lock().unwrap().take().unwrap();
+        assert_eq!(result.is_ok(), width == 64 && !cancel, "{result:?}");
+        if cancel {
+            assert_eq!(result.as_ref().unwrap_err(), CANCELLED);
+        }
+        assert_eq!(set.path.exists(), result.is_ok());
+        assert!(!d.join("cover.part.png").exists());
+        for file in &others {
+            assert_eq!(std::fs::read(file).unwrap(), b"keep");
+        }
+    }
+    crate::media::tests::clear(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_png_never_takes_the_name_of_a_late_link() {
+    let d = crate::media::tests::dir("png-late");
+    let set = Settings::new(&Project::default(), d.join("cover.png"), Format::Png);
+    let part = d.join("cover.part.png");
+    std::fs::write(&part, b"picture").unwrap();
+    let links = [&set.path, &d.join("cover 2.png")];
+    for path in links {
+        std::os::unix::fs::symlink("missing", path).unwrap();
+    }
+    let saved = put(&part, &set).unwrap();
+    assert_eq!(saved, d.join("cover 3.png"));
+    assert_eq!(std::fs::read(saved).unwrap(), b"picture");
+    assert!(!part.exists() && !d.join("missing").exists());
+    for path in links {
+        assert_eq!(path.read_link().unwrap(), Path::new("missing"));
+    }
+    crate::media::tests::clear(&d);
+}
+
+#[test]
 fn a_finished_video_waits_until_it_can_get_its_name() {
     let d = crate::media::tests::dir("name");
     let (part, to) = (d.join("a.part.mp4"), d.join("later/a.mp4"));
     std::fs::write(&part, "film").unwrap();
-    let e = put(&part, &to, false, true).unwrap_err();
+    let set = Settings { replace: true, ..Settings::new(&Project::default(), to.clone(), Format::H264) };
+    let e = put(&part, &set).unwrap_err();
     assert!(e.contains("everything is written") && e.contains(&part.display().to_string()) && part.exists(), "{e}");
     std::thread::scope(|s| {
         s.spawn(|| {
             std::thread::sleep(Duration::from_millis(700));
             std::fs::create_dir(d.join("later")).unwrap();
         });
-        assert_eq!(put(&part, &to, false, true), Ok(to.clone()));
+        assert_eq!(put(&part, &set), Ok(to.clone()));
     });
     crate::media::tests::clear(&d);
 }

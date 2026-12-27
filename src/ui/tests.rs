@@ -62,6 +62,7 @@ fn random_commands_can_be_undone() {
     use Action::*;
     let no = [
         New,
+        NewThumbnail,
         Open,
         Projects,
         Save,
