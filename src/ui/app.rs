@@ -330,6 +330,7 @@ fn bar(ed: &mut Editor, space: &mut Workspace, ui: &mut egui::Ui) {
                 ui.set_min_width(220.0);
                 for a in [
                     Action::New,
+                    Action::NewThumbnail,
                     Action::Templates,
                     Action::Open,
                     Action::Projects,
