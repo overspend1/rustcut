@@ -5469,6 +5469,24 @@ msgstr "Выделить на этой дорожке после плейхед�
 msgid "Select before the playhead on this track"
 msgstr "Выделить на этой дорожке до плейхеда"
 
+msgid "Select clips from the same file"
+msgstr "Выделить клипы из того же файла"
+
+msgid "Select clips with the same colour"
+msgstr "Выделить клипы того же цвета"
+
+msgid "Select clips with the same effect"
+msgstr "Выделить клипы с тем же эффектом"
+
+msgid "Select a clip from a file first"
+msgstr "Сначала выберите клип из файла"
+
+msgid "Select a clip with a colour on the timeline first"
+msgstr "Сначала выберите клип, которому задан цвет на таймлайне"
+
+msgid "Select a clip with an effect first"
+msgstr "Сначала выберите клип с эффектом"
+
 msgid "Select nothing"
 msgstr "Снять выделение"
 
@@ -5831,6 +5849,15 @@ msgstr "помощь справка научиться обучение как �
 
 msgid "attributes effects copy grade"
 msgstr "атрибуты эффекты копировать цвет"
+
+msgid "source media"
+msgstr "исходник медиа"
+
+msgid "color label"
+msgstr "цвет метка"
+
+msgid "shared effects audio video"
+msgstr "общие эффекты звук видео"
 
 msgid "extract ripple"
 msgstr "извлечь рипл"
