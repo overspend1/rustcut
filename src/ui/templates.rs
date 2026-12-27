@@ -498,7 +498,8 @@ fn choices(ed: &mut Editor, ui: &mut Ui, c: &Card, path: &Path) {
         let (from, name) = (path.to_path_buf(), format!("{}.{ENDING}", c.name));
         ed.spawn(move || {
             let to = rfd::FileDialog::new().add_filter("rustcut", &[ENDING]).set_file_name(name).save_file();
-            Msg::Do(Box::new(move |ed| match to.map(|to| std::fs::copy(from, to)) {
+            let done = to.map(|to| std::fs::copy(from, to));
+            Msg::Do(Box::new(move |ed| match done {
                 Some(Ok(_)) => ed.say("Saved"),
                 Some(Err(e)) => ed.complain(tf!("could not save: {}", plain(&e))),
                 None => {}

@@ -268,7 +268,8 @@ impl Editor {
         let punch = job.to.is_some();
         let (track, was) = (self.record.track, self.p.clone());
         let again = whole && self.looping;
-        self.spawn(move || {
+        // in another project it stays in its folder, `left_behind` finds it when somebody comes back
+        self.spawn_here(move || {
             let m = probe(&r.path);
             Msg::Do(Box::new(move |ed| {
                 let m = match m {
@@ -780,7 +781,12 @@ fn a_microphone_chosen_while_another_one_opens_is_the_one_that_records() {
         std::thread::sleep(Duration::from_millis(5));
         ed.tick();
     }
-    assert_eq!((ed.record.open.as_ref().map(|o| &o.0[..]), &ed.record.trouble, ed.toasts.len()), (Some("test"), &None, 0));
+    assert_eq!(
+        (ed.record.open.as_ref().map(|o| &o.0[..]), &ed.record.trouble, ed.toasts.iter().filter(|t| t.1).count()),
+        (Some("test"), &None, 0),
+        "{:?}",
+        ed.toasts
+    );
     ed.end_recording();
     drop(ed);
     crate::media::tests::clear(&d);

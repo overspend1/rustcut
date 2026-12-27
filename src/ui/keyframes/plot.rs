@@ -552,11 +552,11 @@ impl View {
         }
 
         let step = ops::value_step(ax.per * 34.0);
-        let mut n = (ax.low / step).ceil();
+        let first = (ax.low / step).ceil();
         let unit = if units.len() == 1 { units[0] } else { "" };
-        while ax.y(n * step) > body.top() + 8.0 {
+        // counted, because a large f32 plus one is the same number again
+        for n in (0..200).map(|i| first + i as f32).take_while(|n| ax.y(n * step) > body.top() + 8.0) {
             let (v, y) = (n * step, ax.y(n * step));
-            n += 1.0;
             if y > body.bottom() - 6.0 {
                 continue;
             }

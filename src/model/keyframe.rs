@@ -2,6 +2,9 @@ use super::time::FAR;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 
+/// more than any value of a clip, sizes and turns too
+pub(super) const MOST_VALUE: f32 = 1e9;
+
 /// `t` is in frames from the start of the clip. `ease` shapes the way to the next key.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Key {
@@ -90,9 +93,12 @@ impl Anim {
         a.v + (b.v - a.v) * a.ease.at(((t - a.t as f64) / (b.t - a.t) as f64) as f32)
     }
 
-    /// numbers from a file may be anything and come in any order
+    /// Numbers from a file may be anything and come in any order. The way from one end of what an f32 holds to the other is
+    /// longer than an f32 holds, and then nothing is a number any more.
     pub(super) fn tidy(&mut self) {
+        self.v = if self.v.is_nan() { 0.0 } else { self.v.clamp(-MOST_VALUE, MOST_VALUE) };
         self.keys.retain(|k| k.v.is_finite() && (-FAR..FAR).contains(&k.t));
+        self.keys.iter_mut().for_each(|k| k.v = k.v.clamp(-MOST_VALUE, MOST_VALUE));
         self.keys.iter_mut().for_each(|k| k.ease.tidy());
         self.keys.sort_by_key(|k| k.t);
         self.keys.dedup_by_key(|k| k.t);

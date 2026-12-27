@@ -155,11 +155,20 @@ const OTHERS: [&str; 31] = [
     "decklink",
 ];
 
-/// How to open a file, for ffmpeg and ffprobe. A picture called "100%d.png" would be looked for as "1001.png" and so on.
+/// What comes after the last dot of a picture, `ff_img_tags` in libavformat/img2.c.
+const PICTURES: &str = " jpeg jpg jps mpo ljpg jls png pns mng ppm pnm pgm pgmyuv pbm pam pfm phm cri pix dds mpg1-img mpg2-img \
+    mpg4-img y raw bmp tga tiff tif dng rw2 sgi ptx pcd pcx pic pct pict sun ras rs im1 im8 im24 im32 sunras svg svgz j2c jp2 jpc \
+    j2k dpx exr webp yuv10 xbm xpm xface xwd img ximg timg vbn jxl jxs qoi hdr wbmp ";
+
+/// How to open a file, for ffmpeg and ffprobe. A picture called "100%d.png" would be looked for as "1001.png" and so on,
+/// and one in a folder "100%d" in the folder "1001".
 pub fn open(c: &mut Command, path: &Path) {
-    let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-    let picture = ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "tga"].contains(&ext.as_str());
-    if picture && path.file_name().is_some_and(|n| n.to_string_lossy().contains('%')) {
+    let name = path.to_string_lossy();
+    let end = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    let picture = !end.contains(' ') && PICTURES.contains(&format!(" {end} "));
+    // only then: with -f the ending decides, and a PNG called .jpg can not be opened any more
+    let number = |after: &str| after.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with('d');
+    if picture && name.split('%').skip(1).any(number) {
         c.args(["-f", "image2", "-pattern_type", "none"]);
     }
     c.args(["-protocol_whitelist", "file", "-format_whitelist", KINDS, "-i"]).arg(input(path));

@@ -30,7 +30,8 @@ impl Effect {
         if !self.lines.is_empty() {
             for k in fx.knobs() {
                 if let Some(a) = self.lines.get(k.key) {
-                    *k.v = a.at(t).clamp(k.min, k.max);
+                    *k.v = a.at(t);
+                    limit(k.v, k.min, k.max);
                 }
             }
         }

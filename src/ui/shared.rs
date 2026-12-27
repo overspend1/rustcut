@@ -28,7 +28,12 @@ impl Was {
     pub fn save(&mut self, file: &Path, what: &impl Serialize, lists: Lists) -> std::io::Result<()> {
         let lock = std::fs::File::options().write(true).create(true).truncate(false).open(file.with_extension("lock"))?;
         lock.lock()?;
-        let there = std::fs::read(file).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
+        let there = match std::fs::read(file) {
+            Ok(t) => serde_json::from_slice(&t).unwrap_or_default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+            // what others have written would be gone
+            Err(e) => return Err(e),
+        };
         let mine = Was::now(what);
         replace_file(file, &serde_json::to_vec_pretty(&merge(&self.0, &there, &mine.0, 2, lists))?)?;
         *self = mine;

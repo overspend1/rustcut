@@ -241,7 +241,8 @@ fn knobs(m: &Mask, at: &Place) -> Vec<(Pos2, Hold)> {
         };
     }
     let h = Handles::new(m, at);
-    let c = h.corners.expect("only half a picture has none");
+    // half a picture has none, a file can give that to a shape
+    let Some(c) = h.corners else { return vec![] };
     // the sides of something small would lie on its corners
     let sides = [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate();
     let sides =

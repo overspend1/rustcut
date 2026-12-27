@@ -4,7 +4,7 @@ mod music;
 mod ready;
 
 use crate::lock::Mutex;
-use crate::media::{cache_dir, ffmpeg};
+use crate::media::{cache_dir, cache_subdir, ffmpeg};
 use crate::model::*;
 use crate::render::{Gpu, Renderer};
 use eframe::egui::IconData;
@@ -282,10 +282,10 @@ impl Ready {
         let dir = cache_dir().join("templates");
         let to = dir.join(format!("{}-{:016x}.{ENDING}", self.key, h.finish()));
         let _one = ONE.lock().unwrap();
+        cache_subdir(&dir).map_err(|e| tf!("could not write to {}: {}", dir.display(), plain(&e)))?;
         if to.exists() {
             return Ok(to);
         }
-        std::fs::create_dir_all(&dir).map_err(|e| tf!("could not write to {}: {}", dir.display(), plain(&e)))?;
         for old in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| is_template(p)) {
             if old.file_name().is_some_and(|n| n.to_string_lossy().starts_with(self.key)) {
                 let _ = std::fs::remove_file(old);

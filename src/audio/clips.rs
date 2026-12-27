@@ -364,7 +364,7 @@ impl ClipChains {
         let split = effects.iter().position(|e| e.fx.tail() > 0.0).unwrap_or(effects.len());
         let (late, after) = (chain_late(effects) as i64, chain_late(&effects[split..]) as i64);
 
-        let found = self.chains.iter().position(|r| r.id == head.id && r.chain.fits(effects));
+        let found = self.chains.iter().position(|r| r.id == head.id && r.pairs == source.pairs() && r.chain.fits(effects));
         let n = found.unwrap_or_else(|| {
             self.chains.retain(|r| r.id != head.id);
             // what runs before it is heard counts, so that chance and slow waves are where they belong
