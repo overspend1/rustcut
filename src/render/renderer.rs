@@ -10,7 +10,7 @@ use crate::render::*;
 use eframe::wgpu;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, Weak};
 use wgpu::util::DeviceExt;
 
 mod deep;
@@ -139,13 +139,21 @@ struct Stack {
 }
 
 impl Adjust {
-    fn new(u: &Uniform, masks: Vec<MaskNow>, effects: Vec<EffectNow>, look: Look, limit: u32) -> Adjust {
+    fn new(u: &Uniform, masks: Vec<MaskNow>, mut effects: Vec<EffectNow>, look: Look, limit: u32) -> Adjust {
         let (w, h) = (u.origin[2], u.origin[3]);
         let (wide, high) = (u.ax[0].hypot(u.ax[1]), u.ax[2].hypot(u.ax[3]));
         let [x, y] = u.at(0.5, 0.5);
+        if u.ax[1] != 0.0 || u.ax[2] != 0.0 {
+            // the effects lie straight on the canvas, so what they have on the layer goes where the layer puts it
+            let (sin, cos) = u.ax[1].atan2(u.ax[0]).sin_cos();
+            let to = |p: [f32; 2]| {
+                let [a, b] = u.at(p[0] + 0.5, p[1] + 0.5);
+                [(a - x) / wide.max(1e-3), (b - y) / high.max(1e-3)]
+            };
+            effects.iter_mut().for_each(|e| e.turned(sin.atan2(cos).to_degrees(), &to));
+        }
         let scene = Scene {
             rect: [0.0, 0.0, 1.0, 1.0],
-            // ponytail: points and masks of effects do not turn with a turned layer, its own masks do
             all: [(x - wide / 2.0) / w, (y - high / 2.0) / h, (x + wide / 2.0) / w, (y + high / 2.0) / h],
             // a canvas height on the layer
             unit: high,
@@ -169,6 +177,8 @@ struct Look {
     solid: bool,
     /// it becomes a thick thing, whose edges have to be in the picture
     body: bool,
+    /// `on_canvas`, None when all of it is needed
+    seen: Option<[f32; 4]>,
     time: f32,
     frame: i32,
 }
@@ -188,7 +198,9 @@ impl Stack {
             full &= !matches!(e.kind.room, Room::Open(_));
             room += e.room(full);
         }
-        let sheet = sheet(u, scale, natural, (room, full), limit, split)?;
+        // each one looks at what the one before has made
+        let seen = look.seen.zip(effects.iter().map(|e| e.reach()).sum());
+        let sheet = sheet(u, scale, natural, Fits { room, solid: full, seen, limit }, split)?;
         let scene = Scene {
             rect: sheet.rect,
             all: sheet.all,
@@ -349,6 +361,8 @@ pub struct Renderer {
     insides: Insides,
     /// what was drawn in this frame, on the canvas and in all timelines inside
     seen: HashSet<u64>,
+    /// clips whose effects had to work on a smaller picture than one sees
+    pub softened: HashSet<u64>,
     /// how many pixels timelines inside may still take in this frame, and how many may still get their decoders ready
     room: (i64, i32),
     /// what was drawn last has no hole
@@ -361,6 +375,8 @@ pub struct Renderer {
     lathe: Option<Lathe>,
     /// for 360° pictures, and what the player shows of one
     globes: Option<[wgpu::RenderPipeline; 2]>,
+    /// what the older pictures of 360° clips were made from
+    looked: HashMap<Id, (Weak<Frame>, Vec<[f32; 4]>, (u32, u32))>,
     seen_around: Option<wgpu::Texture>,
     /// both are being made on the side, with what else a scene in space needs
     building: Option<std::thread::JoinHandle<Building>>,
@@ -472,6 +488,7 @@ impl Renderer {
             keys: HashMap::new(),
             insides: Insides::default(),
             seen: HashSet::new(),
+            softened: HashSet::new(),
             room: (0, 0),
             full: false,
             luma,
@@ -479,6 +496,7 @@ impl Renderer {
             stage: None,
             lathe: None,
             globes: None,
+            looked: HashMap::new(),
             seen_around: None,
             building: None,
             basic: None,
@@ -606,6 +624,7 @@ impl Renderer {
     pub fn draw(&mut self, p: &Project, frame: i64, size: (u32, u32), wait: bool) -> bool {
         (self.now, self.inside, self.room) = (frame, 0, (ROOM, 256));
         self.seen.clear();
+        self.softened.clear();
         self.looking = false;
         self.films = self.footage.unwrap_or(size);
         self.chain.quick = self.quick;
@@ -617,6 +636,7 @@ impl Renderer {
         // textures and text of clips that left the screen
         let seen = |id: &u64| self.seen.contains(id);
         self.pictures.retain(|id, _| seen(id));
+        self.looked.retain(|id, _| seen(id));
         self.letters.retain(|id, _| seen(id));
         self.shapes.retain(|id, _| seen(id));
         self.pairs.retain(|id, _| seen(id));
@@ -816,7 +836,7 @@ impl Renderer {
                 // before the picture of now, so the decoder only has to go forwards
                 ready &= self.steady.tell(p, track, i, t, &mut effects, wait);
                 self.looking |= !super::people::tell(p, track, i, frame - c.start, &mut effects);
-                let older = self.older(p, c, key, &mut effects, frame, size, wait, &mut ready);
+                let older = self.older(p, c, key, &mut effects, &leads, frame, size, wait, &mut ready);
                 let (pic, natural) = match &c.kind {
                     Kind::Text(s) => {
                         let s = style.as_deref().unwrap_or(s);
@@ -969,8 +989,9 @@ impl Renderer {
 
                 let body = now.body_at(t);
                 let run = t as i64 + c.done;
-                let look = Look {
+                let mut look = Look {
                     clip: key,
+                    seen: None,
                     seed: if c.seed == 0 { c.id } else { c.seed },
                     solid: !pic.rgba && c.masks_at(t).is_empty(),
                     body: body.is_some(),
@@ -993,8 +1014,15 @@ impl Renderer {
                     continue;
                 }
                 if let Some(e) = behind.into_iter().next().filter(|_| matches!(c.kind, Kind::Media(_))) {
-                    let look =
-                        Look { clip: key, seed: c.id, solid: !pic.rgba, body: false, time: p.fps.secs(run) as f32, frame: run as i32 };
+                    let look = Look {
+                        clip: key,
+                        seed: c.id,
+                        solid: !pic.rgba,
+                        body: false,
+                        seen: None,
+                        time: p.fps.secs(run) as f32,
+                        frame: run as i32,
+                    };
                     let mut u = whole(t);
                     u.more[0] *= e.mix;
                     let shown = u.crop;
@@ -1007,9 +1035,9 @@ impl Renderer {
                 // In a 360° timeline what is flat stands somewhere around, or it would be bent. Backgrounds are all around by themselves
                 let whole_globe = globe.as_ref().is_some_and(|g| g.get("view") == WHOLE);
                 let posted = p.globe && !whole_globe && c.space.is_none() && c.material().is_none();
-                // ponytail: no motion blur there
-                let (shutter, end) = (if posted { 0.0 } else { c.shutter.unwrap_or(p.shutter) }, (c.len + tail) as f64);
+                let (shutter, end) = (c.shutter.unwrap_or(p.shutter), (c.len + tail) as f64);
                 let mid = whole(t).at(0.5, 0.5);
+                let whole = |t: f64| if posted { Panel::laid(whole(t), mid, canvas_px) } else { whole(t) };
                 let mut show = |from: From, mut samples: Vec<Vec<Uniform>>| {
                     let (boxes, from) = if samples.len() == 1 {
                         (samples.remove(0), from)
@@ -1064,6 +1092,9 @@ impl Renderer {
                 // a floor of one colour that ends softly has nothing in it that needs many pixels, and it can be very large
                 let soft = !masks.is_empty() && masks.iter().all(|m| m.feather >= 0.1);
                 let plenty = soft && effects.is_empty() && body.is_none() && c.material().is_some_and(|m| m.kind == "mat_solid");
+                if body.is_none() && c.space.is_none() && !posted && older.is_empty() && letters.is_none() {
+                    look.seen = on_canvas(&samples(shutter, t, end, |t| vec![whole(t)]).concat());
+                }
                 let Some(mut stack) = Stack::new(
                     &whole(t),
                     look,
@@ -1083,6 +1114,12 @@ impl Renderer {
                 ) else {
                     continue;
                 };
+                let wide = whole(t).ax[0].hypot(whole(t).ax[1]) * p.w as f32 / canvas_px.0;
+                // nothing is lost that the file does not have
+                let has = p.media_of(c).filter(|m| !m.is_line()).map_or(1.0, |m| (m.w as f32 / wide.max(1.0)).min(1.0));
+                if stack.sheet.kept < 0.8 * has {
+                    self.softened.insert(key);
+                }
                 stack.time = older;
                 if let Some(body) = body {
                     // Both have the same places. Who has no such effect is his own shape
@@ -1421,7 +1458,7 @@ impl Renderer {
         u.shift(k, [size.0 * (1.0 - k) / 2.0, size.1 * (1.0 - k) / 2.0]);
 
         self.upload(CARD, pic.clone());
-        let look = || Look { clip: CARD, seed: 1, solid: true, body: false, time, frame: (time * 30.0) as i32 };
+        let look = || Look { clip: CARD, seed: 1, solid: true, body: false, seen: None, time, frame: (time * 30.0) as i32 };
         let layer = |u, from| Layer { clip: CARD, u, blend: Blend::Normal, from, space: None };
         let mut layers = vec![layer(ground, From::Clip), layer(u, From::Clip)];
         let mut stacks = vec![];
@@ -1715,7 +1752,7 @@ impl Renderer {
     /// Draw what moves with the sound as the picture of a clip. The last one stays while the sound is decoded.
     fn visual(&mut self, p: &Project, id: Id, v: &Visual, frame: i64, size: (u32, u32), wait: bool) -> bool {
         let heights = heights(&self.sound, p, v, frame, wait);
-        let ready = heights.is_ok();
+        let (ready, newest) = (heights.is_ok(), !self.sound.was_old());
         let heights = heights.unwrap_or_else(|_| vec![0.0; v.count as usize]);
         if !ready && self.pictures.contains_key(&id) {
             return false;
@@ -1725,7 +1762,7 @@ impl Renderer {
         let old = old.filter(|t| t.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT));
         let tex = self.visuals.draw(&self.gpu, v, &heights, p.fps.secs(frame), size, old);
         self.drawn(id, tex, true);
-        ready
+        ready && newest
     }
 
     /// Draw a material as the picture of a clip. Without anything transparent it counts as a full one, like a video.
@@ -1785,6 +1822,7 @@ impl Renderer {
         c: &Clip,
         key: u64,
         effects: &mut Vec<EffectNow>,
+        leads: &Leads,
         frame: i64,
         size: (u32, u32),
         wait: bool,
@@ -1797,8 +1835,7 @@ impl Renderer {
         }
         let (now, rest): (Vec<_>, Vec<_>) = std::mem::take(effects).into_iter().partition(|e| !earlier(e).is_empty());
         *effects = rest;
-        // ponytail: echoes and the like do nothing on a 360° clip, their older pictures would have to be looked around in as well
-        let Some(m) = p.media_of(c).filter(|m| m.video && !m.still && !c.freeze && !c.is_globe()) else { return out };
+        let Some(m) = p.media_of(c).filter(|m| m.video && !m.still && !c.freeze) else { return out };
         for e in now {
             let back = earlier(&e);
             // as many textures as pictures lie between the oldest and now, so each is sent to the card once
@@ -1824,7 +1861,10 @@ impl Renderer {
                 let (f, right) = self.pool.get(key, &l.spec, l.k, wait);
                 *ready &= right;
                 if let Some(f) = f {
-                    self.upload(id, f);
+                    match leads.live(p, c, k as f64).globe_at(k as f64) {
+                        Some(g) => self.older_globe(id, &g, f, material::size((size.0 as f32, size.1 as f32), detail(p, c), self.limit())),
+                        None => self.upload(id, f),
+                    }
                 }
                 // nothing yet: the one before stands in for it
                 if self.pictures.contains_key(&id) {

@@ -479,7 +479,7 @@ impl Tape {
             (t.rate, t.mono)
         };
         // not with the lock: this writes to the disk, and the microphone would wait for it
-        let mut wav = Wav::new(file, rate, mono).map_err(bad)?;
+        let mut wav = Wav::new(file, rate, if mono { 1 } else { 2 }).map_err(bad)?;
         let (tx, rx) = channel();
         let (say, done) = channel();
         let waiting = Arc::new(AtomicUsize::new(0));
@@ -623,33 +623,54 @@ const HEAD: usize = 44;
 pub(super) struct Wav {
     file: File,
     bytes: u64,
-    mono: bool,
+    /// bytes of the header
+    head: u64,
+    channels: u16,
     synced: Instant,
 }
 
 impl Wav {
-    pub(super) fn new(mut file: File, rate: u32, mono: bool) -> std::io::Result<Wav> {
-        let wide = if mono { 3u16 } else { 6 };
+    pub(super) fn new(mut file: File, rate: u32, channels: u16) -> std::io::Result<Wav> {
+        let wide = 3 * channels;
+        // which speakers they are for, in the order of `home`
+        let speakers = match channels {
+            0..=2 => None,
+            3 => Some(0b111u32),
+            4 => Some(0b11_0011),
+            5 => Some(0b11_0111),
+            6 => Some(0b11_1111),
+            8 => Some(0b110_0011_1111),
+            _ => Some(0),
+        };
         let mut h = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-        h.extend(16u32.to_le_bytes());
-        for v in [1, if mono { 1 } else { 2 }] {
-            h.extend((v as u16).to_le_bytes());
+        h.extend(if speakers.is_some() { 40u32 } else { 16 }.to_le_bytes());
+        for v in [if speakers.is_some() { 0xfffe } else { 1 }, channels] {
+            h.extend(v.to_le_bytes());
         }
         h.extend(rate.to_le_bytes());
         h.extend((rate * wide as u32).to_le_bytes());
         h.extend([wide.to_le_bytes(), 24u16.to_le_bytes()].concat());
+        if let Some(mask) = speakers {
+            h.extend([22u16.to_le_bytes(), 24u16.to_le_bytes()].concat());
+            h.extend(mask.to_le_bytes());
+            h.extend(b"\x01\0\0\0\0\0\x10\0\x80\0\0\xaa\0\x38\x9b\x71");
+        }
         h.extend(b"data\0\0\0\0");
         file.write_all(&h)?;
-        Ok(Wav { file, bytes: 0, mono, synced: Instant::now() })
+        Ok(Wav { file, bytes: 0, head: h.len() as u64, channels, synced: Instant::now() })
     }
 
     pub(super) fn push(&mut self, block: &[Frame]) -> std::io::Result<()> {
-        let mut out = Vec::with_capacity(block.len() * 6);
-        for v in block {
-            for x in &v[..if self.mono { 1 } else { 2 }] {
-                out.extend(&(((x.clamp(-1.0, 1.0) * 8_388_607.0) as i32) << 8).to_le_bytes()[1..]);
-            }
+        if self.channels == 1 {
+            return self.push_all(&block.iter().map(|v| v[0]).collect::<Vec<_>>());
         }
+        self.push_all(bytemuck::cast_slice(block))
+    }
+
+    /// the samples of all channels, moment after moment
+    pub(super) fn push_all(&mut self, all: &[f32]) -> std::io::Result<()> {
+        let bytes = |x: &f32| (((x.clamp(-1.0, 1.0) * 8_388_607.0) as i32) << 8).to_le_bytes();
+        let out: Vec<u8> = all.iter().flat_map(|x| bytes(x).into_iter().skip(1)).collect();
         self.file.write_all(&out)?;
         self.bytes += out.len() as u64;
         self.sizes()?;
@@ -664,7 +685,7 @@ impl Wav {
     /// The header always tells how much there is. Its numbers end at 4 GB, that is 4 hours in stereo: the largest one means
     /// "until the end of the file" to ffmpeg, so a longer recording is whole for us and for most others.
     fn sizes(&mut self) -> std::io::Result<()> {
-        for (at, size) in [(4, self.bytes + 36), (40, self.bytes)] {
+        for (at, size) in [(4, self.bytes + self.head - 8), (self.head - 4, self.bytes)] {
             self.file.seek(SeekFrom::Start(at))?;
             self.file.write_all(&u32::try_from(size).unwrap_or(u32::MAX).to_le_bytes())?;
         }
@@ -673,7 +694,7 @@ impl Wav {
 
     /// say anew how many samples a second has
     fn rate(&mut self, rate: u32) -> std::io::Result<()> {
-        let wide = if self.mono { 3 } else { 6 };
+        let wide = 3 * self.channels as u32;
         self.file.seek(SeekFrom::Start(24))?;
         self.file.write_all(&[rate.to_le_bytes(), (rate * wide).to_le_bytes()].concat())?;
         self.file.seek(SeekFrom::End(0)).map(drop)
@@ -856,7 +877,7 @@ pub(super) mod tests {
     fn five_hours_in_one_file() {
         let d = crate::media::tests::dir("fivehours");
         let path = d.join("long.wav");
-        let mut wav = Wav::new(File::create(&path).unwrap(), 48000, false).unwrap();
+        let mut wav = Wav::new(File::create(&path).unwrap(), 48000, 2).unwrap();
         wav.bytes = 5 * 3600 * 48000 * 6 - 6 * 48000;
         wav.file.set_len(HEAD as u64 + wav.bytes).unwrap();
         wav.file.seek(SeekFrom::End(0)).unwrap();
@@ -894,7 +915,7 @@ pub(super) mod tests {
     #[test]
     fn a_full_disk_says_so() {
         if let Ok(f) = File::options().write(true).open("/dev/full") {
-            let e = Wav::new(f, 48000, true).err().unwrap();
+            let e = Wav::new(f, 48000, 1).err().unwrap();
             assert_eq!(plain(&e), "the disk is full");
         }
     }

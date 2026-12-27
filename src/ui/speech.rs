@@ -242,7 +242,7 @@ fn ask(ed: &mut Editor, ui: &mut Ui, st: &mut State) {
         st.keep = !replace;
     }
     if was != ed.settings.speech {
-        let _ = ed.settings.save();
+        ed.save_settings();
     }
 
     ui.add_space(2.0);

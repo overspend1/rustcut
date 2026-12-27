@@ -9,7 +9,7 @@ fn file(s: &mut Studio, rate: u32, channels: usize) -> Id {
     let v: Vec<Frame> = speech(6.0, 130.0, 0.2).iter().enumerate().map(|(i, v)| [v[0].clamp(-0.4, 0.4) + room(i); 2]).collect();
     let id = s.p.id();
     let (raw, path) = (s.dir.join(format!("{id}.wav")), s.dir.join(format!("{id}.mkv")));
-    let mut wav = record::Wav::new(std::fs::File::create(&raw).unwrap(), rate, channels == 1).unwrap();
+    let mut wav = record::Wav::new(std::fs::File::create(&raw).unwrap(), rate, if channels == 1 { 1 } else { 2 }).unwrap();
     wav.push(&v).unwrap();
     wav.finish().unwrap();
     let path = if channels == 6 {
@@ -48,7 +48,10 @@ fn every_rate_and_every_number_of_channels() {
             let mixed = mix(&s);
             let good = top(&mixed);
             let h = s.p.hole(0, (60, 90)).unwrap();
-            let made = room(&s.p, &s.bank, &h).unwrap();
+            let (made, n) = room(&s.p, &s.bank, &h).unwrap();
+            // only the middle one speaks in surround, and the noise of its room is as loud as there
+            let made: Vec<Frame> = made.chunks_exact(n).map(|v| [v[if n == 6 { 2 } else { 0 }]; 2]).collect();
+            assert_eq!(n, if channels == 6 { 6 } else { 2 });
             let made = &made[4800..made.len() - 4800];
             let mut scrub = Scrub::default();
             scrub.go(Piece::new(s.p.fps, 19, 1));
@@ -156,7 +159,7 @@ fn quiet_24_bit_gets_through_to_the_file() {
     let mut s = Studio::new("deep");
     let want = sine(1e-4, 3);
     let raw = s.dir.join("quiet.wav");
-    let mut wav = record::Wav::new(std::fs::File::create(&raw).unwrap(), SR as u32, false).unwrap();
+    let mut wav = record::Wav::new(std::fs::File::create(&raw).unwrap(), SR as u32, 2).unwrap();
     wav.push(&want).unwrap();
     wav.finish().unwrap();
     let m = s.p.id();

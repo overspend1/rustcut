@@ -351,6 +351,8 @@ pub struct Sheet {
     pub all: [f32; 4],
     /// pixels in one canvas height
     pub unit: f32,
+    /// its pixels for one of the canvas, less than 1 when there was no room for more
+    pub kept: f32,
 }
 
 impl Sheet {
@@ -374,14 +376,43 @@ impl Sheet {
     }
 }
 
-/// `u` is where the clip would be without effects, `room` the space effects need around it in canvas heights.
-/// `split` turns the flat picture into letters. None when nothing of the clip is left.
+/// The part of a picture that is on the canvas in any of these places. None when it can not be told, or shakes about.
+pub(super) fn on_canvas(all: &[Uniform]) -> Option<[f32; 4]> {
+    let mut seen = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for u in all {
+        let still = u.depth[..2] == [0.0; 2] && u.fx[..3] == [0.0; 3] && u.blur == [0.0; 4];
+        let (w, h) = (u.origin[2], u.origin[3]);
+        for [x, y] in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]] {
+            let [x, y] = u.find(x, y).filter(|_| still)?;
+            seen = [seen[0].min(x), seen[1].min(y), seen[2].max(x), seen[3].max(y)];
+        }
+    }
+    Some(seen)
+}
+
+/// a sheet of a part of the picture begins at a multiple of this many pixels
+const STEP: f32 = 32.0;
+/// Pixels beyond what effects say they look at, and 1.3 times as far: the pixels of a smaller pass are large
+const EDGE: f32 = 16.0;
+
+/// what of a clip gets into its sheet
+pub struct Fits {
+    /// the space effects need around it, in canvas heights
+    pub room: f32,
+    pub solid: bool,
+    /// `on_canvas`, and how far from there effects look, in canvas heights. None: they may need all of the picture.
+    pub seen: Option<([f32; 4], f32)>,
+    /// how many pixels a side may have
+    pub limit: u32,
+}
+
+/// `u` is where the clip would be without effects. `split` turns the flat picture into letters. None when nothing of the clip
+/// is left.
 pub fn sheet(
     u: &Uniform,
     scale: f32,
     natural: (f32, f32),
-    (room, solid): (f32, bool),
-    limit: u32,
+    Fits { room, solid, seen, limit }: Fits,
     split: impl FnOnce(Uniform) -> Vec<Uniform>,
 ) -> Option<Sheet> {
     let canvas = [u.origin[2], u.origin[3]];
@@ -389,10 +420,27 @@ pub fn sheet(
     let part = [r - l, b - t];
     let mut px = [natural.0 * scale, natural.1 * scale];
     let mut unit = canvas[1] * scale;
-    // ponytail: a clip zoomed in far gets softer here, cut away what is off the canvas if that ever matters
-    let wide = [0, 1].map(|i| px[i] * part[i] + 2.0 * room * unit);
-    let most = 2.5 * canvas[0] * canvas[1];
-    let k = (most / (wide[0] * wide[1])).sqrt().min((limit as f32 - 8.0) / wide[0].max(wide[1])).min(1.0);
+    let whole = [0, 1].map(|i| px[i] * part[i] + 2.0 * room * unit);
+    // as many pixels as the picture itself has are enough, but a photo has more than a graphics card can hold a few times
+    let most = canvas[0] * canvas[1] * (u.texel[0] * part[0] * u.texel[1] * part[1] / canvas[0] / canvas[1]).clamp(2.5, 4.0);
+    let limit = limit as f32;
+    let mut k = (most / (whole[0] * whole[1])).sqrt().min((limit - 8.0) / whole[0].max(whole[1])).min(1.0);
+    // too large as a whole, so what is off the canvas stays away
+    let seen = seen.filter(|_| k < 1.0);
+    // how large it is then when everything is drawn `k` times as large
+    let window = |k: f32| {
+        let (at, far) = seen?;
+        Some([0, 1].map(|i| {
+            let need = (at[i + 2] - at[i]) * px[i] * k + 2.0 * (far * 1.3 * unit * k + EDGE) + STEP;
+            // few sizes, or every picture of a zoom would need textures of its own
+            (canvas[i] * 2f32.powf(((need / canvas[i]).log2() * 2.0).ceil() / 2.0)).round().min((whole[i] * k).ceil())
+        }))
+    };
+    let fits = |w: [f32; 2]| w[0] * w[1] <= most * 1.01 && w[0].max(w[1]) <= limit - 8.0;
+    // on a very small canvas what lies around it is more than all of the picture
+    let cut = (0..64).map(|n| 2f32.powf(n as f32 / -4.0)).find(|k| window(*k).is_none_or(fits)).filter(|new| *new > k);
+    let window = cut.and_then(&window);
+    k = window.and(cut).unwrap_or(k);
     px = px.map(|x| x * k);
     unit *= k;
     if !(0..2).all(|i| px[i] * part[i] >= 0.5) {
@@ -401,19 +449,37 @@ pub fn sheet(
     // whole pixels, so the edges stay sharp
     px = [0, 1].map(|i| (px[i] * part[i]).round().max(1.0) / part[i]);
     let pad = if room > 0.0 { (room * unit).ceil() + 2.0 } else { 0.0 };
-    let flat = Uniform { crop: u.crop, more: [1.0, u.more[1], u.more[2], u.more[3]], texel: u.texel, ..Uniform::PLAIN };
+    let mut low = [l * px[0] - pad, t * px[1] - pad];
+    let mut high = [r * px[0] + pad, b * px[1] + pad];
+    let mut crop = u.crop;
+    if let Some((window, (at, far))) = window.zip(seen) {
+        for i in 0..2 {
+            let from = at[i] * px[i] - far * 1.3 * unit - EDGE;
+            // on a grid of the picture, or passes of half the size would shimmer when it moves
+            let on = low[i] + ((from - low[i]) / STEP).floor() * STEP;
+            let size = window[i].min(high[i] - low[i]);
+            let on = on.min(high[i] - size).max(low[i]);
+            (low[i], high[i]) = (on, on + size);
+            crop[i] = crop[i].max(low[i] / px[i]);
+            crop[i + 2] = crop[i + 2].min(high[i] / px[i]);
+        }
+        if crop[0] >= crop[2] || crop[1] >= crop[3] {
+            return None;
+        }
+    }
+    let flat = Uniform { crop, more: [1.0, u.more[1], u.more[2], u.more[3]], texel: u.texel, ..Uniform::PLAIN };
     let mut parts = split(Uniform { ax: [px[0], 0.0, 0.0, px[1]], ..flat });
-    let mut low = [l * px[0], t * px[1]];
-    let mut high = [r * px[0], b * px[1]];
     if parts.len() != 1 {
+        (low, high) = (low.map(|v| v + pad), high.map(|v| v - pad));
         // letters fly about. In steps, or every picture would need a texture of a new size
         for (i, v) in parts.iter().flat_map(|p| p.corners()).flat_map(|c| [(0, c[0]), (1, c[1])]).filter(|c| c.1.is_finite()) {
             low[i] = low[i].min(((v - low[i]) / 64.0).floor() * 64.0 + low[i]).max(-unit);
             high[i] = high[i].max(((v - high[i]) / 64.0).ceil() * 64.0 + high[i]).min(px[i] + unit);
         }
+        (low, high) = (low.map(|v| v - pad), high.map(|v| v + pad));
     }
-    let size = [0, 1].map(|i| ((high[i] - low[i]).round() + 2.0 * pad).clamp(1.0, limit as f32));
-    let at = [pad - low[0], pad - low[1]];
+    let size = [0, 1].map(|i| (high[i] - low[i]).round().clamp(1.0, limit));
+    let at = low.map(|v| -v);
     for p in &mut parts {
         p.shift(1.0, at);
         (p.origin[2], p.origin[3]) = (size[0], size[1]);
@@ -429,6 +495,7 @@ pub fn sheet(
         rect: [uv(l, 0), uv(t, 1), uv(r, 0), uv(b, 1)],
         all: [uv(0.0, 0), uv(0.0, 1), uv(1.0, 0), uv(1.0, 1)],
         unit,
+        kept: k,
     })
 }
 

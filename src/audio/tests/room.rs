@@ -18,8 +18,8 @@ fn studio(name: &str, sound: &[Frame]) -> (Studio, Id) {
 }
 /// fills a hole with the sound of the room there
 fn fill(s: &mut Studio, h: &Hole) -> Id {
-    let made = room(&s.p, &s.bank, h).unwrap();
-    let path = write_sound(&made, &s.dir, "Room").unwrap();
+    let (made, channels) = room(&s.p, &s.bank, h).unwrap();
+    let path = write_all(&made, channels, &s.dir, "Room").unwrap();
     let id = s.p.id();
     s.p.media.push(Media { id, ..crate::media::probe(&path).unwrap() });
     s.p.fill_hole(h, id).unwrap()
@@ -96,7 +96,7 @@ fn a_long_hole_does_not_repeat() {
     s.clip(0, m, 0, 60, 0);
     s.clip(0, m, 60 + 30 * 40, 60, 60);
     let h = s.p.holes(&Default::default(), 100)[0];
-    let made = room(&s.p, &s.bank, &h).unwrap();
+    let made: Vec<Frame> = bytemuck::cast_slice(&room(&s.p, &s.bank, &h).unwrap().0).to_vec();
     assert_eq!(made.len(), 40 * SR as usize);
     let looped: Vec<Frame> = voice[49500..59000].iter().cycle().take(made.len()).copied().collect();
     let truly: Vec<Frame> = (0..made.len()).map(|i| [noise(i as f32); 2]).collect();
@@ -177,4 +177,36 @@ fn without_a_quiet_moment_it_says_so() {
     assert_eq!(s.p.holes(&[first].into(), 500).len(), 1);
     s.p.tracks[0].lock = true;
     assert!(s.p.holes(&[first].into(), 40).is_empty());
+}
+
+/// Speech in the middle speaker: the noise comes from there, as loud as between the words.
+#[test]
+fn a_hole_in_surround_sounds_like_the_room() {
+    let voice = recording(8.0);
+    let wide: Vec<f32> = voice.iter().flat_map(|v| [0.0, 0.0, v[0], 0.0, 0.0, 0.0]).collect();
+    for speakers in [Speakers::Five, Speakers::Stereo] {
+        let mut s = Studio::new("room-wide");
+        s.p.speakers = speakers;
+        let path = write_all(&wide, 6, &s.dir, "voice").unwrap();
+        let m = s.p.id();
+        s.p.media.push(Media { id: m, ..crate::media::probe(&path).unwrap() });
+        assert_eq!(s.p.media[0].sounds[0].channels, 6);
+        s.clip(0, m, 0, 90, 0);
+        s.clip(0, m, 120, 120, 120);
+        let h = s.p.hole(0, (90, 120)).unwrap();
+        fill(&mut s, &h);
+        let n = speakers.channels();
+        let mut out = vec![0f32; 8 * SR as usize * n];
+        s.bank.wait_all(&s.p, &AtomicBool::new(false)).unwrap();
+        assert!(Mixer::new(None).mix_to(&s.p, &s.bank, 0, 1, &mut out, n));
+        let level = |c: usize, r: std::ops::Range<usize>| {
+            let v: Vec<Frame> = out[r.start * n..r.end * n].chunks_exact(n).map(|v| [v[c]; 2]).collect();
+            v.chunks_exact(960).map(db).fold(0.0, f32::min)
+        };
+        let c = if n == 6 { 2 } else { 0 };
+        let (hole, rest) = (level(c, 146000..190000), level(c, 0..140000));
+        println!("{n} speakers: {hole:.1} dB in the hole, {rest:.1} dB between the words");
+        near(hole, rest, 3.0);
+        assert!(n == 2 || level(0, 146000..190000) < -90.0, "nothing from the others");
+    }
 }

@@ -132,11 +132,41 @@ fn spread(text: &str, at: &[Range<usize>], from: i64, to: i64) -> Vec<Spoken> {
     each.collect()
 }
 
+/// Which word of `new` is which of `old`: as many as possible, in order.
+fn found_again(new: &[String], old: &[String]) -> Vec<(usize, usize)> {
+    let least = new.len().min(old.len());
+    let front = (0..least).take_while(|&i| new[i] == old[i]).count();
+    let back = (0..least - front).take_while(|&i| new[new.len() - 1 - i] == old[old.len() - 1 - i]).count();
+    let mut out: Vec<_> = (0..front).map(|i| (i, i)).collect();
+    let (a, b) = (&new[front..new.len() - back], &old[front..old.len() - back]);
+    // this runs for every picture. More than that is another text, not a correction
+    if a.len() * b.len() < 100_000 {
+        // how many can be found from here to the end
+        let mut most = vec![vec![0u32; b.len() + 1]; a.len() + 1];
+        for i in (0..a.len()).rev() {
+            for k in (0..b.len()).rev() {
+                most[i][k] = if a[i] == b[k] { most[i + 1][k + 1] + 1 } else { most[i + 1][k].max(most[i][k + 1]) };
+            }
+        }
+        let (mut i, mut k) = (0, 0);
+        while i < a.len() && k < b.len() {
+            if a[i] == b[k] {
+                out.push((front + i, front + k));
+                (i, k) = (i + 1, k + 1);
+            } else if most[i + 1][k] >= most[i][k + 1] {
+                i += 1;
+            } else {
+                k += 1;
+            }
+        }
+    }
+    out.extend((0..back).rev().map(|i| (new.len() - 1 - i, old.len() - 1 - i)));
+    out
+}
+
 impl Clip {
     /// The words of its text and when each is said. The ones that were heard are found again in what is written now, words
     /// that somebody wrote anew share the time of those they stand for. Where nothing was heard the time is shared by all.
-    /// ponytail: with changes at two places the words between them count as new when their number differs, a real diff
-    /// would keep them
     pub fn spoken(&self) -> Vec<Spoken> {
         let Some(text) = self.words() else { return vec![] };
         let at = words_of(text);
@@ -146,25 +176,26 @@ impl Clip {
         }
         let new: Vec<String> = at.iter().map(|r| bare(&text[r.clone()])).collect();
         let old: Vec<String> = heard.iter().map(|w| bare(&w.text)).collect();
-        let same = |a: usize, b: usize| new[a] == old[b];
-        let least = new.len().min(old.len());
-        let front = (0..least).take_while(|&i| same(i, i)).count();
-        let back = (0..least - front).take_while(|&i| same(new.len() - 1 - i, old.len() - 1 - i)).count();
-        let (a, b) = (new.len() - back, old.len() - back);
         let known = |i: usize, k: usize| {
             let w = &heard[k];
-            Spoken { at: at[i].clone(), t: w.t, len: w.len, sure: if same(i, k) { w.sure } else { 100 } }
+            Spoken { at: at[i].clone(), t: w.t, len: w.len, sure: if new[i] == old[k] { w.sure } else { 100 } }
         };
-        let mut out: Vec<Spoken> = (0..front).map(|i| known(i, i)).collect();
-        if a == b {
-            out.extend((front..a).map(|i| known(i, i)));
-        } else {
-            let end = |w: &Word| w.t + w.len;
-            let from = if front < b { heard[front].t } else { front.checked_sub(1).map_or(0, |i| end(&heard[i])) };
-            let to = if front < b { end(&heard[b - 1]) } else { heard.get(b).map_or(self.len, |w| w.t) };
-            out.extend(spread(text, &at[front..a], from, to.max(from)));
+        let mut out: Vec<Spoken> = vec![];
+        let (mut i, mut k) = (0, 0);
+        for (a, b) in found_again(&new, &old).into_iter().chain([(new.len(), old.len())]) {
+            if a - i == b - k {
+                out.extend((i..a).map(|n| known(n, n - i + k)));
+            } else {
+                let end = |w: &Word| w.t + w.len;
+                let from = if k < b { heard[k].t } else { k.checked_sub(1).map_or(0, |k| end(&heard[k])) };
+                let to = if k < b { end(&heard[b - 1]) } else { heard.get(b).map_or(self.len, |w| w.t) };
+                out.extend(spread(text, &at[i..a], from, to.max(from)));
+            }
+            if a < new.len() {
+                out.push(known(a, b));
+            }
+            (i, k) = (a + 1, b + 1);
         }
-        out.extend((a..new.len()).map(|i| known(i, i + b - a)));
         out
     }
 
@@ -438,6 +469,14 @@ mod tests {
         assert!(now.windows(2).all(|w| w[0].1 <= w[1].1), "{now:?}");
         c.write("we met in salts burg last year".into());
         assert_eq!(seen(c)[4], ("burg", 48, 90));
+        // two corrections, one with a word less and one with two more
+        c.write("We in salts burg in the last year".into());
+        let now = seen(c);
+        assert_eq!(now[1..4], [("in", 24, 90), ("salts", 36, 90), ("burg", 48, 90)]);
+        assert_eq!(now[6..], [("last", 60, 90), ("year", 72, 90)]);
+        assert!(now[4..6].iter().all(|w| (57..=60).contains(&w.1)), "{now:?}");
+        c.write("they met in salts lake last year".into());
+        assert_eq!(seen(c).iter().map(|w| w.1).collect::<Vec<_>>(), [0, 12, 24, 36, 48, 60, 72]);
     }
 
     #[test]

@@ -193,6 +193,17 @@ fn lines_move_faders_pan_and_effects() {
 }
 
 #[test]
+fn an_echo_rings_on_over_many_clips() {
+    let mut s = Studio::new("many");
+    let m = s.media(1.0, |i| 0.3 * noise(i));
+    s.clip(0, m, 0, 10, 0).sound_effects = vec![effect(Fx::Reverb(Reverb { decay: 8.0, mix: 0.5, ..Default::default() }))];
+    let alone = s.mix(0, 3 * SR as usize, 1024);
+    (0..60).for_each(|i| _ = s.clip(0, m, 10 + i, 1, 0).muted = true);
+    alike(&s.mix(0, 3 * SR as usize, 1024), &alone, 1e-6);
+    assert!(rms(&alone[2 * SR as usize..])[0] > 1e-3);
+}
+
+#[test]
 fn a_cut_changes_nothing_and_echoes_ring_on() {
     let mut s = Studio::new("cut");
     let voice = effects::speech(3.0, 130.0, 0.1);
@@ -433,6 +444,21 @@ fn a_hum_is_gone_from_the_first_moment() {
     let on_track = to_db(rms(&s.mix(72000, 9600, 1000))[0] / rms(&loud)[0]);
     println!("the first 0.2 s: {on_clip:.0} dB on a clip, {on_track:.0} dB on a track");
     assert!(on_clip < -25.0 && on_track < -25.0);
+}
+
+#[test]
+fn a_repaired_surround_sound_stays_around() {
+    let mut s = Studio::new("repair-wide");
+    let tones = |i: usize| (0..6).map(move |c| 0.1 * (TAU * 300.0 * (c + 1) as f32 * (i % 48000) as f32 / SR as f32).sin());
+    let path = write_all(&(0..4 * SR as usize).flat_map(tones).collect::<Vec<_>>(), 6, &s.dir, "six").unwrap();
+    let id = s.p.id();
+    s.p.media.push(Media { id, ..crate::media::probe(&path).unwrap() });
+    s.p.speakers = Speakers::Five;
+    // the one of the middle is painted out, the others are left alone
+    s.clip(0, id, 0, 120, 0).repairs = vec![Repair { area: Area::Box([0.0, 800.0], [4.0, 1000.0]), cure: Cure::Remove }];
+    let heard: Vec<f32> = s.wide(6).iter().enumerate().map(|(i, v)| part(v, (i + 1) as f32 * 300.0)).collect();
+    println!("{heard:.4?}");
+    assert!(heard.iter().enumerate().all(|(i, v)| if i == 2 { *v < 0.002 } else { (v - 0.1).abs() < 0.002 }), "{heard:?}");
 }
 
 #[test]

@@ -2,6 +2,7 @@
 use crate::audio::*;
 use crate::model::*;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 /// a level is measured over 20 ms
 const BLOCK: usize = 960;
@@ -16,14 +17,15 @@ const JOINT: usize = 480;
 /// clip edges next to silence fade this long, see `clips.rs`
 const EDGE: usize = 128;
 
-/// The quiet moments of a recording, those closest to sample `near` first.
-fn quiet(s: &[Frame], near: usize) -> Vec<Vec<Frame>> {
-    let first = near.saturating_sub(NEAR).min(s.len()) / BLOCK;
-    let last = (near + NEAR).min(s.len()) / BLOCK;
+/// Where the quiet moments of a recording are, those closest to sample `near` first.
+fn quiet(s: &Pcm, near: usize) -> Vec<(usize, usize)> {
+    let (n, len) = (s.channels, s.all().len() / s.channels);
+    let first = near.saturating_sub(NEAR).min(len) / BLOCK;
+    let last = (near + NEAR).min(len) / BLOCK;
     let level = |k: usize| {
-        let part = &s[k * BLOCK..(k + 1) * BLOCK];
-        let sum: f64 = part.iter().flatten().map(|v| (*v as f64).powi(2)).sum();
-        10.0 * (sum / (2 * BLOCK) as f64).max(1e-14).log10()
+        let part = &s.all()[k * BLOCK * n..(k + 1) * BLOCK * n];
+        let sum: f64 = part.iter().map(|v| (*v as f64).powi(2)).sum();
+        10.0 * (sum / (n * BLOCK) as f64).max(1e-14).log10()
     };
     let levels: Vec<f64> = (first..last).map(level).collect();
     let mut some: Vec<f64> = levels.iter().copied().filter(|l| *l > -100.0).collect();
@@ -50,7 +52,7 @@ fn quiet(s: &[Frame], near: usize) -> Vec<Vec<Frame>> {
         left -= (b - a) as i64;
         left + (b - a) as i64 > 0
     });
-    some.map(|(a, b)| s[a..b].to_vec()).collect()
+    some.collect()
 }
 
 /// Noise as long as wanted: the spectrum of these pieces with random phases, the same on both sides.
@@ -106,6 +108,11 @@ fn more(pieces: &[Vec<Frame>], len: usize) -> Vec<Frame> {
     out
 }
 
+/// Two channels of a moment, the pair of them that is meant. What is not there is silent.
+fn two(s: &Pcm, pair: usize, i: usize) -> Frame {
+    [0, 1].map(|c| pair * 2 + c).map(|c| if c < s.channels { s.all().get(i * s.channels + c).copied().unwrap_or(0.0) } else { 0.0 })
+}
+
 /// How a sound would have gone on after its last sample, if nothing new had come: it dies away.
 fn goes_on(end: &[Frame], count: usize) -> Vec<Frame> {
     let mut out = vec![[0f32; 2]; count];
@@ -123,32 +130,40 @@ fn goes_on(end: &[Frame], count: usize) -> Vec<Frame> {
 
 /// What a clip plays right before one of its ends, straight from its file, and turned around for its start. None when it
 /// is not played as it is.
-fn end_of(p: &Project, c: &Clip, pcm: &Pcm, start: bool) -> Option<Vec<Frame>> {
+fn end_of(p: &Project, c: &Clip, (pcm, pair): (&Pcm, usize), start: bool) -> Option<Vec<Frame>> {
     if c.pitch() != Pitch::Plain || c.reverse {
         return None;
     }
     let at = (c.moment(if start { 0.0 } else { c.len as f64 }, p.fps) * SR as f64).round() as i64;
-    let get = |i: i64| usize::try_from(i).ok().and_then(|i| pcm.samples().get(i)).copied().unwrap_or_default();
+    let get = |i: i64| usize::try_from(i).ok().map_or([0.0; 2], |i| two(pcm, pair, i));
     Some((0..1024).map(|k| get(if start { at + 1023 - k } else { at - 1024 + k })).collect())
 }
 
-/// The noise for a hole, as long as the clip that `Project::fill_hole` makes for it.
-/// ponytail: of a sound with more than two channels it is made in stereo, quieter than the middle speaker alone. Do every
-/// pair for itself once somebody cuts speech in 5.1
-pub fn room(p: &Project, bank: &Bank, h: &Hole) -> Result<Vec<Frame>, String> {
+/// The noise for a hole, as long as the clip that `Project::fill_hole` makes for it, with as many channels as the recording: all
+/// of them moment after moment, and how many.
+pub fn room(p: &Project, bank: &Bank, h: &Hole) -> Result<(Vec<f32>, usize), String> {
     let c = p.clip(h.like).ok_or(t!("The clip is gone."))?;
     let (t, _) = p.find(h.like).ok_or(t!("The clip is gone."))?;
-    let sound = |c: &Clip| p.media_of(c).and_then(|m| bank.sound(p, m, c, true));
+    let sound = |c: &Clip| {
+        let m = p.media_of(c)?;
+        let many = m.sounds.get(c.sound as usize).is_some_and(|s| s.channels > 2) && c.side == Channel::Both;
+        bank.wait(p, m, Heard { wide: many, ..Heard::by(c) }, &c.repairs, &AtomicBool::new(false)).ok()
+    };
     let pcm = sound(c).ok_or(t!("Its sound can not be read."))?;
     let near = c.moment((h.from - c.start).clamp(0, c.len) as f64, p.fps) * SR as f64;
-    let pieces = quiet(pcm.samples(), near.max(0.0) as usize);
-    if pieces.iter().map(Vec::len).sum::<usize>() < SR as usize / 5 {
+    let quiet = quiet(&pcm, near.max(0.0) as usize);
+    if quiet.iter().map(|(a, b)| b - a).sum::<usize>() < SR as usize / 5 {
         return Err(t!("There is no moment in this recording in which only the room is heard.").into());
     }
     let edge = !h.joined as i64;
     let (from, to) = (p.fps.sample((h.from - edge).max(0)), p.fps.sample(h.to + edge));
-    let mut out = more(&pieces, (to - from) as usize);
-    let n = out.len();
+    let n = (to - from) as usize;
+    let make = |pair: usize| more(&quiet.iter().map(|&(a, b)| (a..b).map(|i| two(&pcm, pair, i)).collect()).collect::<Vec<_>>(), n);
+    let mut pairs: Vec<Vec<Frame>> = (0..pcm.channels.div_ceil(2)).map(make).collect();
+    let together = |pairs: Vec<Vec<Frame>>| {
+        let all = (0..n).flat_map(|i| (0..pcm.channels).map(move |c| (i, c))).map(|(i, c)| pairs[c / 2][i][c % 2]).collect();
+        (all, pcm.channels)
+    };
     let track = &p.tracks[t];
     if h.joined {
         let there = |at: i64| track.clips.iter().filter(|c| p.sounds(c)).find(|c| c.start < at && c.end() > at || c.end() == at);
@@ -161,14 +176,17 @@ pub fn room(p: &Project, bank: &Bank, h: &Hole) -> Result<Vec<Frame>, String> {
             if own.pitch() == Pitch::Plain && !own.reverse {
                 if side { own.src_in = secs } else { own.len = within.max(1) }
             }
-            let Some(end) = sound(&own).and_then(|s| end_of(p, &own, &s, side)) else { continue };
-            for (i, v) in goes_on(&end, JOINT.min(n)).into_iter().enumerate() {
-                let (s, c) = ((i as f32 + 0.5) / JOINT as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
-                let o = &mut out[if side { n - 1 - i } else { i }];
-                *o = [0, 1].map(|k| o[k] * s + v[k] * c);
+            let Some(heard) = sound(&own) else { continue };
+            for (pair, out) in pairs.iter_mut().enumerate() {
+                let Some(end) = end_of(p, &own, (&heard, pair), side) else { continue };
+                for (i, v) in goes_on(&end, JOINT.min(n)).into_iter().enumerate() {
+                    let (s, c) = ((i as f32 + 0.5) / JOINT as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+                    let o = &mut out[if side { n - 1 - i } else { i }];
+                    *o = [0, 1].map(|k| o[k] * s + v[k] * c);
+                }
             }
         }
-        return Ok(out);
+        return Ok(together(pairs));
     }
     let covered = track.clips.iter().any(|c| c.start < h.from && c.end() > h.to);
     let own: Vec<&Clip> = track.clips.iter().filter(|c| p.sounds(c) && c.end() >= h.from - 1 && c.start <= h.to + 1).collect();
@@ -185,24 +203,29 @@ pub fn room(p: &Project, bank: &Bank, h: &Hole) -> Result<Vec<Frame>, String> {
         let sharp = if (s - a < EDGE as i64 && cut(a) || b - s <= EDGE as i64 && cut(b)) && (a..b).contains(&s) { 1.0 } else { sharp };
         sharp * c.fade((s - p.fps.sample(c.start)) as f64 / SR as f64 * p.fps.f64())
     };
-    for (i, v) in out.iter_mut().enumerate() {
+    for i in 0..n {
         let s = from + i as i64;
         let there: f32 = own.iter().map(|c| part(c, s).powi(2)).sum();
         let g = (1.0 - there).max(0.0).sqrt();
-        *v = v.map(|x| x * g);
+        pairs.iter_mut().for_each(|out| out[i] = out[i].map(|x| x * g));
     }
-    Ok(out)
+    Ok(together(pairs))
 }
 
 /// Write it down as a sound file with a free name.
+#[cfg(test)]
 pub fn write_sound(sound: &[Frame], dir: &Path, name: &str) -> Result<PathBuf, String> {
+    write_all(bytemuck::cast_slice(sound), 2, dir, name)
+}
+/// The same for so many channels, `sound` has all of them moment after moment.
+pub fn write_all(sound: &[f32], channels: usize, dir: &Path, name: &str) -> Result<PathBuf, String> {
     let bad = |e: std::io::Error| tf!("Could not write into {}: {}", dir.display(), plain(&e));
     std::fs::create_dir_all(dir).map_err(bad)?;
     let free = (1..100_000).map(|n| dir.join(format!("{name} {n}.wav"))).find(|p| !p.exists()).ok_or(t!("This folder is full."))?;
     let file = std::fs::File::options().write(true).create_new(true).open(&free).map_err(bad)?;
     let write = || -> std::io::Result<()> {
-        let mut wav = record::Wav::new(file, SR as u32, false)?;
-        wav.push(sound)?;
+        let mut wav = record::Wav::new(file, SR as u32, channels as u16)?;
+        wav.push_all(sound)?;
         wav.finish()
     };
     write().map_err(|e| {

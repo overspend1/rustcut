@@ -114,6 +114,11 @@ pub(super) enum Grab {
     Deep(Hold),
 }
 
+#[cfg(test)]
+mod tests;
+
+type Values = Vec<(Id, Vec<(Param, f32)>)>;
+
 pub struct Drag {
     grab: Grab,
     id: Id,
@@ -123,7 +128,8 @@ pub struct Drag {
     head: i64,
     snapped: [Option<f32>; 2],
     swap: Option<Id>,
-    seen: Option<Vec<(i64, Vec<(Param, f32)>)>>,
+    /// while a movement is recorded: what every clip had at a frame
+    seen: Option<Vec<(i64, Values)>>,
 }
 
 impl Drag {
@@ -478,6 +484,8 @@ fn pull(ed: &mut Editor, d: &mut Drag, v: View, mut to: Vec2, shift: bool, free:
         });
         return;
     }
+    // the clip it goes with may move on during a recording
+    let then = if d.recording() { ed.head() as f64 } else { c.start as f64 + t };
     let sel = ed.selected();
     let seen = seen(&mut ed.renderer, &base, View { head: d.head, ..v });
     d.snapped = [None; 2];
@@ -502,9 +510,14 @@ fn pull(ed: &mut Editor, d: &mut Drag, v: View, mut to: Vec2, shift: bool, free:
             }
         }
         Grab::Rotate => {
-            let anchor = goes(&base, c, t, natural, canvas, &leads);
-            d.turn += angle(anchor, d.last, to);
-            d.last = to;
+            let m = carry(&base, c, natural.into(), then, &leads).filter(|_| c.space.is_none() && d.recording());
+            let own = |p: Vec2| m.map_or(p, |m| m.back(p.into()).into());
+            let mid = if m.is_some() { anchor(c, t, natural, canvas) } else { goes(&base, c, t, natural, canvas, &leads) };
+            if d.seen.as_ref().is_some_and(|s| s.is_empty()) {
+                d.last = own(d.last);
+            }
+            d.turn += angle(mid, d.last, own(to));
+            d.last = own(to);
         }
         Grab::Key(_) if shift => {
             let way = to - d.from;
@@ -524,15 +537,14 @@ fn pull(ed: &mut Editor, d: &mut Drag, v: View, mut to: Vec2, shift: bool, free:
         }
         _ => vec![d.id],
     };
-    // ponytail: the others that are moved along use the same one, and a leader that moves during a recording is not seen
-    let m = carry(&base, c, natural.into(), c.start as f64 + t, &leads);
-    let m = m.filter(|_| c.space.is_none());
-    let own = |p: Vec2| m.map_or(p, |m| m.back(p.into()).into());
+    let own = |p: Vec2, frame: f64| {
+        let m = carry(&base, c, natural.into(), frame, &leads).filter(|_| c.space.is_none());
+        m.map_or(p, |m| m.back(p.into()).into())
+    };
     let on_canvas = to;
-    let (from, to) = (own(d.from), own(to));
-    if let Some(seen) = d.seen.as_mut().filter(|s| s.is_empty()) {
-        seen.push((d.head, dragged(c, t, d.grab, natural, canvas, from, from, 0.0)));
-    }
+    let (from, to) = (own(d.from, c.start as f64 + t), own(to, then));
+    let begins = d.seen.as_ref().is_some_and(|s| s.is_empty());
+    let rest = begins.then(|| dragged(c, t, d.grab, natural, canvas, from, from, 0.0));
     let mut new = dragged(c, t, d.grab, natural, canvas, from, to, turn);
     if let Some(deep) = seen.iter().find(|s| s.id == d.id).and_then(|s| s.deep.as_ref()) {
         new = match d.grab {
@@ -575,26 +587,66 @@ fn pull(ed: &mut Editor, d: &mut Drag, v: View, mut to: Vec2, shift: bool, free:
         });
         return;
     }
-    let was = c.clone();
-    let now = ed.head();
+    let (id, head) = (d.id, d.head);
+    let there = |o: &Clip| if o.id == id { at } else { (head - o.start).clamp(0, o.len - 1) };
+    let mut each = |new: &[(Param, f32)], way: Vec2| -> Values {
+        let mut one = |o: &Clip| {
+            let k = there(o);
+            let alike = || new.iter().map(|&(p, v)| (p, as_far(o, k, c, t, p, v))).collect();
+            // each goes as far on the canvas, however the clip it goes with is turned
+            let goes_with = o.follow.is_some() && (d.seen.is_some() || o.id != d.id) || c.follow.is_some() && o.id != d.id;
+            if d.grab != Grab::Move || o.space.is_some() || c.space.is_some() || !goes_with {
+                return alike();
+            }
+            let (natural, leads) = (ed.renderer.natural(&base, o).into(), ed.renderer.leads(&base, o));
+            let to = goes(&base, o, k as f64, natural, canvas, &leads) + way;
+            placed_at(&base, o, k as f64, natural, canvas, &leads, (to, if d.seen.is_some() { then } else { d.head as f64 }))
+        };
+        ids.iter().filter_map(|id| Some((*id, one(base.clip(*id)?)))).collect()
+    };
+    let first = rest.map(|rest| each(&rest, Vec2::ZERO));
+    let all = each(&new, on_canvas - d.from);
+    let now = then as i64;
     if let Some(seen) = &mut d.seen {
+        seen.extend(first.map(|f| (d.head, f)));
         match seen.last_mut() {
-            Some(s) if s.0 == now && now > d.head => s.1 = new.clone(),
-            Some(s) if s.0 < now => seen.push((now, new.clone())),
+            Some(s) if s.0 == now && now > d.head => s.1 = all.clone(),
+            Some(s) if s.0 < now => seen.push((now, all.clone())),
             _ => {}
         }
     }
     let held = d.seen.is_some();
     ed.redo_drag(|p| {
-        for id in ids {
+        for (id, new) in all {
             let Some(c) = p.clip_mut(id) else { continue };
-            let at = if c.id == d.id { at } else { (d.head - c.start).clamp(0, c.len - 1) };
-            for &(param, value) in &new {
-                let value = as_far(c, at, &was, t, param, value);
+            let at = there(c);
+            for (param, value) in new {
                 if held { *c.anim(param) = Anim { v: value, ..Default::default() } } else { c.anim(param).set(at, value) }
             }
         }
     });
+}
+
+/// The place that puts the anchor of a clip at `to` on the canvas at a frame of the project, whatever it goes with.
+fn placed_at(p: &Project, c: &Clip, t: f64, natural: Vec2, canvas: Vec2, leads: &Leads, (to, frame): (Vec2, f64)) -> Vec<(Param, f32)> {
+    let mut c = c.clone();
+    let off = natural * vec2(c.get(Param::AnchorX, t), c.get(Param::AnchorY, t)) / 2.0;
+    let mut own = to;
+    // what following does can depend on where the clip is, so it comes closer step by step
+    for i in 0..6 {
+        if c.follow.is_none_or(|f| !f.place) {
+            break;
+        }
+        if i > 0 {
+            for (p, v) in [(Param::X, (own.x - off.x) / canvas.x - 0.5), (Param::Y, (own.y - off.y) / canvas.y - 0.5)] {
+                *c.anim(p) = Anim { v, ..Default::default() };
+            }
+        }
+        let Some(m) = carry(p, &c, natural.into(), frame, leads) else { break };
+        own = m.back(to.into()).into();
+    }
+    let v = (own - off) / canvas - vec2(0.5, 0.5);
+    [(Param::X, v.x), (Param::Y, v.y)].map(|(p, v)| (p, v.clamp(p.info().min, p.info().max))).to_vec()
 }
 
 fn as_far(c: &Clip, at: i64, was: &Clip, t: f64, param: Param, value: f32) -> f32 {
@@ -605,24 +657,24 @@ fn as_far(c: &Clip, at: i64, was: &Clip, t: f64, param: Param, value: f32) -> f3
 
 fn written(ed: &mut Editor, d: Drag) {
     let base = ed.base.clone();
-    let (Some(was), Some(seen)) = (base.clip(d.id).cloned(), d.seen) else { return };
+    let Some(seen) = d.seen else { return };
     let ids: BTreeSet<Id> = if d.grab == Grab::Move { ed.selected() } else { [d.id].into() };
     let taken = |c: &Clip| c.id != d.id && base.goes_with(c.id, &ids);
     let here = |t: &Track, c: &Clip| {
         t.kind == TrackKind::Video && !t.lock && ids.contains(&c.id) && !taken(c) && (c.start..c.end()).contains(&d.head)
     };
     let ids: Vec<Id> = base.tracks.iter().flat_map(|t| t.clips.iter().filter(|c| here(t, c))).map(|c| c.id).collect();
-    let t = (d.head - was.start) as f64;
     ed.redo_drag(|p| {
         let fps = p.fps;
         for id in ids {
             let Some(c) = p.clip_mut(id) else { continue };
-            let (from, len, at) = (c.clone(), c.len, d.head - c.start);
+            let (start, len) = (c.start, c.len);
+            let own = |s: &(i64, Values)| s.1.iter().find(|v| v.0 == id).map(|v| v.1.clone());
             let line = |i: usize| {
-                let one = |s: &(i64, Vec<(Param, f32)>)| Some((s.0 - from.start, as_far(&from, at, &was, t, s.1.get(i)?.0, s.1[i].1)));
+                let one = |s: &(i64, Values)| Some((s.0 - start, own(s)?.get(i)?.1));
                 seen.iter().filter_map(one).filter(|s| (0..len).contains(&s.0)).collect::<Vec<_>>()
             };
-            match seen.first().map(|s| s.1.iter().map(|v| v.0).collect::<Vec<_>>()).as_deref() {
+            match seen.first().and_then(own).map(|s| s.iter().map(|v| v.0).collect::<Vec<_>>()).as_deref() {
                 Some(&[x, y]) => {
                     let both: Vec<Moment<2>> = line(0).into_iter().zip(line(1)).map(|(a, b)| (a.0, [a.1, b.1])).collect();
                     c.record([x, y], &both, fps);
@@ -690,7 +742,8 @@ pub fn paint(ed: &mut Editor, drag: &Option<Drag>, v: View, area: Rect, ui: &Ui,
             let canvas = vec2(p.w as f32, p.h as f32);
             for s in way {
                 let mut c = c.clone();
-                s.1.iter().for_each(|(p, v)| *c.anim(*p) = Anim { v: *v, ..Default::default() });
+                let own = s.1.iter().find(|v| v.0 == d.id).into_iter().flat_map(|v| &v.1);
+                own.for_each(|(p, v)| *c.anim(*p) = Anim { v: *v, ..Default::default() });
                 let at = goes(&p, &c, (s.0 - c.start) as f64, natural, canvas, leads);
                 painter.circle(v.show(at), 1.5, theme::KEY, Stroke::new(0.5, theme::BACK));
             }

@@ -361,7 +361,7 @@ impl Editor {
                 match r {
                     Ok(s) => {
                         ed.settings.record.delay = Some((s * 1000.0) as f32);
-                        let _ = ed.settings.save();
+                        ed.save_settings();
                         ed.say(tf!("The delay is {:.0} ms, recordings are moved by that", s * 1000.0));
                     }
                     Err(e) => ed.complain(e),
@@ -422,7 +422,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui) {
             ed.record.tape.monitor(ed.settings.record.monitor);
         }
         if !ui.input(|i| i.pointer.any_down()) {
-            let _ = ed.settings.save();
+            ed.save_settings();
         }
     }
 }

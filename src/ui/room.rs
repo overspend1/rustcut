@@ -1,5 +1,5 @@
 //! One click on a hole in speech, and it sounds like the room.
-use crate::audio::{room, write_sound};
+use crate::audio::{room, write_all};
 use crate::media::probe;
 use crate::model::*;
 use crate::ui::{Editor, Msg};
@@ -30,8 +30,11 @@ impl Editor {
     pub fn fill_room(&mut self, holes: Vec<Hole>) {
         let (p, bank, dir) = (self.p.clone(), self.bank.clone(), self.recordings());
         self.spawn(move || {
-            let made: Vec<Result<(Hole, Media), String>> =
-                holes.into_iter().map(|h| Ok((h, probe(&write_sound(&room(&p, &bank, &h)?, &dir, "Room")?)?))).collect();
+            let make = |h: Hole| {
+                let (sound, channels) = room(&p, &bank, &h)?;
+                Ok((h, probe(&write_all(&sound, channels, &dir, "Room")?)?))
+            };
+            let made: Vec<Result<(Hole, Media), String>> = holes.into_iter().map(make).collect();
             Msg::Do(Box::new(move |ed| {
                 let mut new = vec![];
                 for m in made {

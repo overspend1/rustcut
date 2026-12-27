@@ -169,3 +169,65 @@ fn read(r: &mut Renderer, gpu: &Gpu, t: eframe::wgpu::Texture) -> Vec<u8> {
     r.target = mine;
     px
 }
+
+/// Something flat that goes around quickly is blurred along its way, by as much as it goes while the shutter is open.
+#[test]
+fn flat_things_around_are_blurred_when_they_move() {
+    let d = dir("globe_blur");
+    let mut s = Around::new(&d, (720, 360));
+    let file = s.p.media[0].clone();
+    s.p.media[0] = Media { globe: true, ..file };
+    s.p.go_around(true, (720, 360));
+    let below = s.shot();
+    let mut c = ShapePreset::find("Rectangle").unwrap().clip(s.p.fps);
+    c.draws_itself(None);
+    c.id = s.p.id();
+    c.anim(Param::Scale).v = 0.2;
+    let id = c.id;
+    s.p.place_on_top(c);
+    let wide = |s: &mut Around, up: f32, shutter: f32| {
+        let c = s.p.clip_mut(id).unwrap();
+        c.anim(Param::Y).v = up;
+        // 36 pixels in a frame
+        c.anim(Param::X).keys = [(0, 0.0), (10, 0.5)].map(|(t, v)| Key { t, v, ease: Ease::Linear }).into();
+        s.p.shutter = shutter;
+        assert!(s.r.draw(&s.p, 5, (720, 360), true));
+        let px = s.r.grab(false).read(&s.gpu).unwrap();
+        let row = ((0.5 + up) * 360.0) as usize;
+        let hit = |x: &usize| (0..3).any(|i| px[(row * 720 + x) * 4 + i].abs_diff(below[(row * 720 + x) * 4 + i]) > 4);
+        let on: Vec<usize> = (0..720).filter(hit).collect();
+        on[on.len() - 1] as f32 - on[0] as f32
+    };
+    for up in [0.0, -0.25] {
+        let (still, moving) = (wide(&mut s, up, 0.0), wide(&mut s, up, 180.0));
+        println!("at {up}: {still} pixels wide, {moving} with an open shutter");
+        assert!((moving - still - 18.0).abs() <= 4.0, "{still} and {moving}");
+    }
+    clear(&d);
+}
+
+/// An echo in a 360° video shows what was there before, seen the way one looked then.
+#[test]
+fn an_echo_looks_around_too() {
+    let d = dir("globe_echo");
+    let film = d.join("film.mp4");
+    // white for the first ten pictures, black after that
+    let source = "color=black:s=720x360:r=30:d=2,format=gbrp,geq=r='255*lt(N,10)':g='255*lt(N,10)':b='255*lt(N,10)',format=yuv420p";
+    make(&["-f", "lavfi", "-i", source, "-c:v", "libx264", "-qp", "2"], &film);
+    let gpu = Gpu::headless().unwrap();
+    let mut r = Renderer::new(gpu.clone());
+    let mut p = Project { w: 640, h: 360, magnetic: false, ..Default::default() };
+    let id = put(&mut p, 0, &film, 0, 60, 0);
+    let mut middle = |p: &Project, f: i64| {
+        assert!(r.draw(p, f, (640, 360), true));
+        r.grab(false).read(&gpu).unwrap()[(180 * 640 + 320) * 4]
+    };
+    p.clip_mut(id).unwrap().add_effect(EffectKind::find("echo").unwrap());
+    let flat = [8, 11, 13, 50].map(|f| middle(&p, f));
+    p.clip_mut(id).unwrap().look_around(true);
+    let around = [8, 11, 13, 50].map(|f| middle(&p, f));
+    println!("flat {flat:?}, around {around:?}");
+    assert!(flat[1] > 40 && flat[3] < 5, "{flat:?}");
+    assert!(flat.iter().zip(around).all(|(a, b)| a.abs_diff(b) <= 3), "{around:?} instead of {flat:?}");
+    clear(&d);
+}

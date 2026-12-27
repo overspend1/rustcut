@@ -76,6 +76,7 @@ impl Project {
         let start = (h.from - edge).max(0);
         let mut new = Clip::new(self.id(), Kind::Media(media), start, h.to + edge - start);
         (new.gain, new.side, new.sound_effects) = (like.gain, like.side, like.sound_effects.clone());
+        new.route = like.route.clone();
         let near = (h.from - like.start).clamp(0, like.len - 1) as f64;
         for p in [Param::Volume, Param::Pan] {
             new.anim(p).v = like.get(p, near);

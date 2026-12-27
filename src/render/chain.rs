@@ -86,6 +86,11 @@ impl Shelf {
         self.free.retain(|t| t.1 + 8 > self.now);
     }
     #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        let one = |t: &wgpu::Texture| (t.width() * t.height() * t.format().block_copy_size(None).unwrap_or(4)) as usize;
+        self.free.iter().map(|t| one(&t.0)).sum()
+    }
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.free.len()
     }

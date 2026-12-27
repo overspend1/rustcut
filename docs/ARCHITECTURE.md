@@ -147,7 +147,7 @@ Lower folders never use higher ones: `model` knows nothing else, `ui` may use ev
 One entry in `model/effects/<group>.rs` and one shader in `render/effects/<key>.wgsl`, [RECIPES.md](RECIPES.md) has the steps. How a clip is drawn, in this order:
 
 1. The source picture or text, flipped and cropped. The masks of the clip cut it here.
-2. Its effects, top to bottom. A clip with effects gets a texture of its own for this (`layout::sheet`), as sharp as it will be on the canvas, with room around it for the ones that spread.
+2. Its effects, top to bottom. A clip with effects gets a texture of its own for this (`layout::sheet`), as sharp as it will be on the canvas, with room around it for the ones that spread. Of a clip that is much larger than the canvas only the part one sees is in there, when all of its effects say how far they look (`EffectNow::reach`).
 3. Position, scale, rotation, opacity and fades, then the ready-made animations.
 4. Another track that cuts it (`Clip::matte`), on a canvas of its own.
 5. In a transition both clips are drawn like that, each cut by its own track, and a shader makes one picture of the two (`Chain::turn`).

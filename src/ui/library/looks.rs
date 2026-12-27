@@ -64,6 +64,9 @@ pub fn show(ed: &mut Editor, ui: &mut Ui) {
         luts::button(ed, ui, rect, luts::on(ids.clone()));
     });
     strength(ed, ui, &ids);
+    if group.is_empty() || group == YOURS {
+        saved::unread::<Vec<VisualEffect>>(ui);
+    }
     ui.add_space(4.0);
 
     let mut all = vec![];

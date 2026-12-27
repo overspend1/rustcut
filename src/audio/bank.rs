@@ -26,9 +26,8 @@ impl Heard {
         Heard { sound: c.sound, wide: false, repairs: c.repairs_key() }
     }
     /// as the mixer needs it for this project
-    /// ponytail: a repaired surround sound is heard in stereo, let `patch` go through all channels if anybody needs more
     pub fn mixed(p: &Project, m: &Media, c: &Clip) -> Heard {
-        let many = m.sounds.get(c.sound as usize).is_some_and(|s| s.channels > 2) && c.repairs.is_empty();
+        let many = m.sounds.get(c.sound as usize).is_some_and(|s| s.channels > 2);
         Heard { wide: many && c.side == Channel::Both && (p.speakers.wide() || !c.route.is_empty()), ..Heard::by(c) }
     }
 }
@@ -89,7 +88,19 @@ impl Seat {
 
 /// Decoded sounds by file and what was done to them, made in the background. A compound clip's sound is the mix of its timeline.
 #[derive(Clone, Default)]
-pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar)>);
+pub struct Bank(Arc<(Mutex<HashMap<Key, Slot>>, Condvar, Mutex<Vec<Alone>>)>, Old);
+
+/// Whether this one gave a mix of before its last change. A clone has not.
+#[derive(Default)]
+struct Old(AtomicBool);
+impl Clone for Old {
+    fn clone(&self) -> Old {
+        Old::default()
+    }
+}
+
+/// a track as it was, and `Project::alone` for it: that is asked for in every picture
+type Alone = (Track, Fps, Vec<PathBuf>, Option<Arc<(Project, Media)>>);
 
 /// places in `Slot::wanted`
 const HEARD: usize = 0;
@@ -138,7 +149,11 @@ impl Bank {
                 Some(q) => mixed(seat, q, &key.0, how, channels, &repairs),
                 None => decode(&key.0, how, channels, &repairs),
             });
-            let r = made.unwrap_or_else(|| Err(t!("rustcut hit a bug with this file").into()));
+            let r = made.unwrap_or_else(|| Err(t!("rustcut hit a bug with this file").into())).map(Arc::new);
+            if let (true, Ok(pcm)) = (why == SEEN && inside.is_some(), &r) {
+                // or what moves with it would stop until its spectrum is there
+                pcm.bands(true);
+            }
             let mut slots = bank.0.0.lock().unwrap();
             if r.is_ok() && inside.is_some() {
                 // Nobody asks for what it sounded like before, unless something still plays or exports that.
@@ -151,7 +166,7 @@ impl Bank {
                     keep
                 });
             }
-            let got = Some(r.map(Arc::new));
+            let got = Some(r);
             // not when its file was written over meanwhile, see `forget`
             if slots.get(&key).is_some_and(|s| s.n == n) {
                 slots.insert(key, Slot { n, got, job: None, turn: Turn::Off, wanted: [None; 2], line, told: false });
@@ -227,7 +242,7 @@ impl Bank {
             let got = Some(Ok(s.got.as_ref()?.as_ref().ok()?.clone()));
             Some((k.clone(), Slot { n: s.n, got, job: None, turn: Turn::Off, wanted: [None; 2], line: s.line, told: false }))
         });
-        Bank(Arc::new((Mutex::new(ready.collect()), Condvar::new())))
+        Bank(Arc::new((Mutex::new(ready.collect()), Default::default(), Default::default())), Old::default())
     }
 
     /// Sounds that failed since the last time, by the path of their file, and why.
@@ -264,7 +279,7 @@ impl Bank {
         Ok(all)
     }
 
-    fn wait(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], stop: &AtomicBool) -> Result<Arc<Pcm>, String> {
+    pub(super) fn wait(&self, p: &Project, m: &Media, how: Heard, repairs: &[Repair], stop: &AtomicBool) -> Result<Arc<Pcm>, String> {
         let key = (m.path.clone(), how);
         while !stop.load(Ordering::Relaxed) {
             // again every time: an unheld one can be forgotten before we see it
@@ -279,6 +294,51 @@ impl Bank {
             }
         }
         Err("cancelled".into())
+    }
+
+    /// What a track sounds like with its effects, before its fader. None when it has none, or they can not be heard.
+    pub(super) fn alone(&self, p: &Project, t: &Track, wait: bool) -> Result<Option<Arc<Pcm>>, Wait> {
+        if t.effects.is_empty() && t.clips.iter().all(|c| c.sound_effects.is_empty()) {
+            return Ok(None);
+        }
+        let files: Vec<PathBuf> = t.clips.iter().filter_map(|c| Some(p.media_of(c)?.path.clone())).collect();
+        let made = {
+            let mut known = self.0.2.lock().unwrap();
+            let same = |a: &Alone| a.1 == p.fps && a.2 == files && a.0 == *t;
+            match known.iter().position(same) {
+                Some(i) => known[i].3.clone(),
+                None => {
+                    known.retain(|a| a.0.id != t.id || t.id == 0);
+                    let drop = known.len().saturating_sub(15);
+                    known.drain(..drop);
+                    known.push((t.clone(), p.fps, files, p.alone(t).map(Arc::new)));
+                    known.last().unwrap().3.clone()
+                }
+            }
+        };
+        let Some(made) = made else { return Ok(None) };
+        let ((q, m), how) = (&*made, Heard::plain());
+        if wait {
+            return Ok(self.wait(q, m, how, &[], &AtomicBool::new(false)).ok());
+        }
+        // while a knob is turned one mix is made after the other, not all at once
+        let busy =
+            self.0.0.lock().unwrap().iter().any(|(k, s)| s.line && s.got.is_none() && k.0 != m.path && k.0.parent() == m.path.parent());
+        let now = if busy { self.peek(m, how) } else { self.want(q, m, how, &[], SEEN) };
+        if now.is_none() {
+            self.1.0.store(true, Ordering::Relaxed);
+        }
+        match now.or_else(|| self.before(m, how)) {
+            Some(pcm) => Ok(Some(pcm)),
+            None if self.error(m, how).is_some() => Ok(None),
+            None => Err(Wait),
+        }
+    }
+
+    /// Did it answer with a sound of before the last change since somebody asked this? Then the right one is being made, or will be
+    /// when somebody asks again.
+    pub fn was_old(&self) -> bool {
+        self.1.0.swap(false, Ordering::Relaxed)
     }
 
     pub fn error(&self, m: &Media, how: Heard) -> Option<String> {

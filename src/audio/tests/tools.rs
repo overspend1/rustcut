@@ -81,6 +81,43 @@ fn a_level_follows_the_sound() {
     near(wave.iter().fold(0.0, |m, v| v.abs().max(m)), 0.25, 0.01);
 }
 
+/// What a track or its clips do to their sound is what values and loops follow, not the sound before that.
+#[test]
+fn a_level_hears_the_effects() {
+    let mut s = Studio::new("level-effects");
+    let m = s.media(4.0, |i| 0.25 * (TAU * 100.0 * i / SR as f32).sin() + 0.25 * (TAU * 5000.0 * i / SR as f32).sin());
+    s.clip(0, m, 0, 120, 0);
+    let track = s.p.track_id(0);
+    let get = |s: &Studio, what, tones| s.bank.level(&s.p, what, tones, 0.0, 60.0, true).ok().unwrap();
+    let all = |s: &Studio| [Hear::Mix, Hear::Track(track)].map(|h| [Tones::Low, Tones::High].map(|t| get(s, h, t)));
+    let plain = all(&s);
+    assert!(plain.iter().flatten().all(|v| *v > 0.8), "{plain:?}");
+    let cut = effect(Fx::Eq(Eq::with(&[(1, 1000.0, -24.0)])));
+    s.p.tracks[0].effects = vec![cut.clone()];
+    let on_track = all(&s);
+    s.p.tracks[0].effects.clear();
+    s.p.tracks[0].clips[0].sound_effects = vec![cut];
+    let on_clip = all(&s);
+    println!("{plain:.2?}, with an effect on the track {on_track:.2?}, on the clip {on_clip:.2?}");
+    for v in [on_track, on_clip] {
+        for i in 0..2 {
+            near(plain[i][0] - v[i][0], 24.0 / 44.0, 0.05);
+            near(v[i][1], plain[i][1], 0.03);
+        }
+    }
+    s.p.tracks[0].clips[0].sound_effects[0].off = true;
+    assert_eq!(all(&s), plain);
+    // the fader counts for the mix, as without effects
+    s.p.tracks[0].clips[0].sound_effects[0].off = false;
+    s.p.tracks[0].volume = from_db(-12.0);
+    near(on_clip[0][1] - all(&s)[0][1], 12.0 / 44.0, 0.02);
+    // a gate that closes: no hits any more
+    let hits = |s: &Studio| s.bank.ask(&s.p, Ask::Hit(Hear::Mix, Tones::All, 6.0), 60.0, true).ok().unwrap().loud;
+    let before = hits(&s);
+    s.p.tracks[0].effects = vec![effect(Fx::Eq(Eq::with(&[(1, 1000.0, -24.0), (4, 1000.0, -24.0)])))];
+    assert!(hits(&s) < before - 12.0);
+}
+
 #[test]
 fn painting_repairs_the_sound() {
     let mut s = Studio::new("repair");

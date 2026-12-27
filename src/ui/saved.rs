@@ -2,7 +2,7 @@
 use crate::model::*;
 use crate::ui::settings::config_dir;
 use crate::ui::theme;
-use crate::ui::widgets::{icon_at, icons};
+use crate::ui::widgets::{self, icon_at, icons};
 use eframe::egui::{self, Button, Context, Id as UiId, Rect, Response, TextEdit, Ui, vec2};
 use serde::{Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -105,21 +105,65 @@ fn id<T: Saved>(what: &str) -> UiId {
     UiId::unique(("saved", T::FOLDER, what))
 }
 
-type Shelf<T> = (Instant, Arc<Vec<Item<T>>>);
+struct Shelf<T> {
+    looked: Instant,
+    good: Arc<Vec<Item<T>>>,
+    /// names of files that can not be read, and why
+    bad: Arc<Vec<(String, String)>>,
+}
 
-/// All that is there, by name. Files that can not be read are left out.
-pub fn all<T: Saved>(ctx: &Context) -> Arc<Vec<Item<T>>> {
-    let id = id::<T>("all");
-    if let Some((_, all)) = ctx.data(|d| d.get_temp::<Shelf<T>>(id)).filter(|s| s.0.elapsed() < Duration::from_secs(2)) {
-        return all;
+impl<T> Clone for Shelf<T> {
+    fn clone(&self) -> Self {
+        Shelf { looked: self.looked, good: self.good.clone(), bad: self.bad.clone() }
     }
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(folder::<T>()).into_iter().flatten().flatten().map(|f| f.path()).collect();
-    paths.retain(|f| f.extension().is_some_and(|e| e == "json"));
+}
+
+fn look<T: Saved>(dir: &Path) -> Shelf<T> {
+    let (mut paths, mut good, mut bad): (Vec<PathBuf>, _, _) = (vec![], vec![], vec![]);
+    match std::fs::read_dir(dir) {
+        Ok(all) => paths = all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "json")).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => bad.push((dir.display().to_string(), plain(&e))),
+    }
     paths.sort_by_key(|p| p.to_string_lossy().to_lowercase());
-    let item = |path: PathBuf| Some(Item { name: path.file_stem()?.to_string_lossy().into_owned(), what: read(&path).ok()?, path });
-    let all = Arc::new(paths.into_iter().filter_map(item).collect::<Vec<Item<T>>>());
-    ctx.data_mut(|d| d.insert_temp::<Shelf<T>>(id, (Instant::now(), all.clone())));
-    all
+    for path in paths {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        match read(&path) {
+            Ok(what) => good.push(Item { name, path, what }),
+            Err(e) => bad.push((name, e)),
+        }
+    }
+    Shelf { looked: Instant::now(), good: good.into(), bad: bad.into() }
+}
+
+fn shelf<T: Saved>(ctx: &Context) -> Shelf<T> {
+    let id = id::<T>("all");
+    let known = ctx.data(|d| d.get_temp::<Shelf<T>>(id)).filter(|s| s.looked.elapsed() < Duration::from_secs(2));
+    known.unwrap_or_else(|| {
+        let new = look(&folder::<T>());
+        ctx.data_mut(|d| d.insert_temp(id, new.clone()));
+        new
+    })
+}
+
+/// All that is there, by name. What can not be read is shown by `unread`.
+pub fn all<T: Saved>(ctx: &Context) -> Arc<Vec<Item<T>>> {
+    shelf(ctx).good
+}
+
+/// Says which files are there and can not be used, nothing when all can.
+pub fn unread<T: Saved>(ui: &mut Ui) {
+    let bad = shelf::<T>(ui.ctx()).bad;
+    let Some((name, why)) = bad.first() else { return };
+    let text = match bad.len() {
+        1 => tf!("{name} is saved but can not be used: {why}", name = widgets::seen(name)),
+        n => tf!("{n} saved ones can not be used"),
+    };
+    let r = ui.add(egui::Label::new(egui::RichText::new(text).color(theme::BAD)).wrap());
+    r.on_hover_ui(|ui| {
+        bad.iter().take(20).for_each(|(name, why)| _ = ui.label(format!("{}: {why}", widgets::seen(name))));
+        ui.weak(tf!("Nothing was deleted, the files are in {}", folder::<T>().display()));
+    });
 }
 
 /// look again, and say what went wrong until the next time something works
@@ -133,6 +177,7 @@ fn done<T: Saved>(ctx: &Context, r: Result<(), String>) {
 
 /// A name field and a save button for `what`, and a way to bring in a file.
 pub fn field<T: Saved>(ui: &mut Ui, what: Option<&T>) {
+    unread::<T>(ui);
     let ctx = ui.ctx().clone();
     let typed = id::<T>("name");
     let mut name: String = ui.data(|d| d.get_temp(typed)).unwrap_or_default();
@@ -223,6 +268,11 @@ mod tests {
         assert_eq!(read::<Project>(&path).unwrap_err(), "this is not a saved animation");
         std::fs::write(&path, "{").unwrap();
         assert!(read::<Vec<VisualEffect>>(&path).is_err());
+        write(&path.with_file_name("Good.json"), &c.effects).unwrap();
+        let found = look::<Vec<VisualEffect>>(path.parent().unwrap());
+        assert_eq!((found.good.len(), &found.good[0].name[..]), (1, "Good"));
+        assert_eq!(found.bad[..], [("___My_ look".to_string(), "this is not a saved set of effects".to_string())]);
+        assert!(look::<Ease>(&d.join("none")).bad.is_empty());
 
         std::fs::write(&path, r#"{"Bezier":[9.0,0.0,0.5,99.0]}"#).unwrap();
         assert_eq!(read::<Ease>(&path).unwrap(), Ease::Bezier(1.0, 0.0, 0.5, 4.0));

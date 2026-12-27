@@ -96,6 +96,29 @@ impl Project {
         Some((p, voices))
     }
 
+    /// This track alone and what its effects and those of its clips make of it, as a timeline and a project to mix it in. Without
+    /// its fader. None when no effect is on, then it sounds like its clips.
+    pub fn alone(&self, t: &Track) -> Option<(Project, Media)> {
+        let on = |all: &[Effect]| all.iter().any(|e| !e.off);
+        if !on(&t.effects) && !t.clips.iter().any(|c| on(&c.sound_effects)) {
+            return None;
+        }
+        let bare = |c: &Clip| Clip { drives: vec![], ..c.clone() };
+        let plain = Track::new(t.kind, String::new());
+        let own = Track { effects: t.effects.clone(), clips: t.clips.iter().map(bare).collect(), ..plain };
+        let mut q = Project { tracks: vec![own], buses: vec![], master: Master { limiter: false, ..Default::default() }, ..self.clone() };
+        q.speakers = Speakers::Stereo;
+        let mut h = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&t.id, &mut h);
+        // tracks nobody refers to have no number
+        std::hash::Hash::hash(&t.clips.first().map(|c| c.id), &mut h);
+        let id = ONLY | std::hash::Hasher::finish(&h) >> 2;
+        q.media.push(Media { id, ..Default::default() });
+        q.open = id;
+        let line = q.as_line(&Media { id, ..Default::default() });
+        Some((q, line))
+    }
+
     fn only(&self, m: &Media, by: &[Id], made: &mut HashMap<Id, Option<Media>>) -> Option<Media> {
         if let Some(known) = made.get(&m.id) {
             return known.clone();

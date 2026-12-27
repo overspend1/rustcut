@@ -177,9 +177,7 @@ fn key(ed: &mut Editor, ui: &mut Ui) {
         }
         if (enter || use_it) && !ed.freesound.key.trim().is_empty() {
             ed.settings.freesound_key = std::mem::take(&mut ed.freesound.key).trim().into();
-            if let Err(e) = ed.settings.save() {
-                ed.complain(e);
-            }
+            ed.save_settings();
             // `show` sees that it is another one, but the same one can be tried again too
             ed.freesound.trouble = None;
             again(ed);
@@ -541,9 +539,7 @@ impl Editor {
                 last.retain(|l| l.credit.id != id);
                 last.insert(0, f);
                 last.truncate(20);
-                if let Err(e) = ed.settings.save() {
-                    ed.complain(e);
-                }
+                ed.save_settings();
             }))
         });
     }

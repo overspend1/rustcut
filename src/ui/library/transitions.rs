@@ -35,7 +35,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui) {
         let r = r.on_hover_text(t!("Of every new transition, however it is added"));
         ed.settings.transition = secs;
         if r.drag_stopped() || r.lost_focus() {
-            _ = ed.settings.save();
+            ed.save_settings();
         }
     });
     ui.add_space(2.0);

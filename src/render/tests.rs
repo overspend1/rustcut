@@ -887,6 +887,155 @@ fn a_title_stays_as_sharp_with_an_effect() {
     }
 }
 
+/// A clip four times as large as the canvas has to look like the same clip on a canvas four times as large.
+#[test]
+fn a_clip_zoomed_in_far_stays_sharp() {
+    const W: usize = 960;
+    const H: usize = 540;
+    let d = dir("zoomed");
+    let gpu = Gpu::headless().unwrap();
+    let mut r = Renderer::new(gpu.clone());
+    // a fine pattern, but not so fine that a picture of half the size depends on where it begins
+    let (f, raw) = (d.join("photo.png"), d.join("photo.raw"));
+    let noise = |x: usize, y: usize| (((x / 4 * 7919 + y / 4 * 104729) as u32).wrapping_mul(2654435761) >> 25) as u8;
+    let pixel = |i: usize| [i % (4 * W) / 30, i / (4 * W) / 17, 64].map(|c| c as u8 + noise(i % (4 * W), i / (4 * W)));
+    std::fs::write(&raw, (0..16 * W * H).flat_map(pixel).collect::<Vec<u8>>()).unwrap();
+    let size = format!("{}x{}", 4 * W, 4 * H);
+    make(&["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &size, "-i", raw.to_str().unwrap(), "-frames:v", "1"], &f);
+    let mut p = Project { w: W as u32, h: H as u32, ..Default::default() };
+    let id = put(&mut p, 0, &f, 0, 30, 0);
+    let mut shot = |p: &Project, k: usize| {
+        assert!(r.draw(p, 9, ((W * k) as u32, (H * k) as u32), true));
+        r.grab(false).read(&gpu).unwrap()
+    };
+    let only = std::env::var("ONLY").unwrap_or_default();
+    let mut wrong = vec![];
+    let near = |k: &&'static EffectKind| if only.is_empty() { EffectNow::plain(k).reach().is_some() } else { k.key.contains(&only) };
+    for (i, kind) in EffectKind::all().filter(near).enumerate() {
+        let c = p.clip_mut(id).unwrap();
+        // the light of a glow depends a little on where its pictures of half the size begin, and room around a mask moves that
+        c.masks = if i % 2 == 1 && kind.key != "glow" { vec![Mask::new(1, Form::Star, [16.0 / 9.0, 1.0])] } else { vec![] };
+        c.effects.clear();
+        c.add_effect(kind);
+        grade_tests::touch(&mut c.effects[0]);
+        // one that looks very far needs more of the picture than there is room for
+        if let Some(v) = kind.values.iter().find(|v| ["radius", "length"].contains(&v.key) && v.default[0] > 0.08) {
+            c.effects[0].values.insert(v.key.into(), vec![Anim { v: 0.08, ..Default::default() }]);
+        }
+        if let Some(v) = kind.values.iter().find(|v| v.key == "detail" && v.length) {
+            c.effects[0].values.insert(v.key.into(), vec![Anim { v: v.max, ..Default::default() }]);
+        }
+        c.params.clear();
+        let large = shot(&p, 4);
+        let c = p.clip_mut(id).unwrap();
+        c.anim(Param::Scale).v = 4.0;
+        // 300 and 100 pixels off the middle of the large one
+        (c.anim(Param::X).v, c.anim(Param::Y).v) = (300.0 / W as f32, 100.0 / H as f32);
+        let small = shot(&p, 1);
+        let part = (0..H).flat_map(|y| {
+            let from = ((y + H * 3 / 2 - 100) * 4 * W + W * 3 / 2 - 300) * 4;
+            &large[from..from + W * 4]
+        });
+        let off = part.zip(&small).map(|(a, b)| a.abs_diff(*b) as f32).sum::<f32>() / small.len() as f32;
+        let fine = small.windows(5).map(|w| w[0].abs_diff(w[4]) as f32).sum::<f32>() / small.len() as f32;
+        println!("{}: {off:.2} off, {fine:.2} fine", kind.key);
+        if off > 1.0 {
+            wrong.push(kind.key);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    // the ones that need all of the picture are softer, and that is said
+    for (key, scale, soft) in [("colour", 4.0, false), ("mirror", 4.0, true), ("mirror", 1.5, false)] {
+        let c = p.clip_mut(id).unwrap();
+        c.effects.clear();
+        c.add_effect(EffectKind::find(key).unwrap());
+        grade_tests::touch(&mut c.effects[0]);
+        c.anim(Param::Scale).v = scale;
+        assert!(r.draw(&p, 9, (W as u32, H as u32), true));
+        assert_eq!(!r.softened.is_empty(), soft, "{key} at {scale}");
+    }
+    clear(&d);
+}
+
+/// Any place, size and crop: the sheet of a clip has all that is seen of it and fits on the card.
+#[test]
+fn random_sheets_hold_what_is_seen() {
+    use super::layout::{Fits, on_canvas, sheet};
+    let mut d = fuzz::Dice::new(7);
+    let (mut cut, mut none) = (0, 0);
+    for n in 0..300_000 {
+        let canvas = [(1920.0, 1080.0), (3840.0, 2160.0), (1080.0, 1920.0), (640.0, 360.0), (96.0, 54.0)][d.below(5)];
+        let mut x = |low: f32, high: f32| low + (high - low) * d.below(100_001) as f32 / 100_000.0;
+        let mut c = Clip::new(1, Kind::Adjust, 0, 10);
+        c.anim(Param::Scale).v = 2f32.powf(x(-4.0, 4.0));
+        (c.anim(Param::Width).v, c.anim(Param::Height).v) = (x(0.2, 2.0), x(0.2, 2.0));
+        (c.anim(Param::X).v, c.anim(Param::Y).v, c.anim(Param::Rotation).v) =
+            (x(-2.0, 2.0), x(-2.0, 2.0), x(0.0, 90.0) * x(-1.0, 1.0).round());
+        for p in [Param::CropL, Param::CropT, Param::CropR, Param::CropB] {
+            // often exactly closed, or nearly
+            c.anim(p).v = [0.0, 0.5, 0.4999, x(0.0, 0.6)][(x(0.0, 3.999)) as usize];
+        }
+        let natural = (canvas.0 * x(0.05, 1.0), canvas.1 * x(0.05, 1.0));
+        let mut u = place(&c, 0.0, &[], natural, canvas);
+        (u.texel[0], u.texel[1]) = (x(2.0, 6000.0), x(2.0, 6000.0));
+        let scale = c.scales(0.0)[0].max(c.scales(0.0)[1]);
+        let (room, far, limit) = (x(-0.2, 0.3).max(0.0), x(-0.1, 0.5).max(0.0), [8192, 16384][x(0.0, 1.999) as usize]);
+        let seen = on_canvas(&[u]).map(|s| (s, far));
+        let get = |seen| sheet(&u, scale, natural, Fits { room, solid: room == 0.0, seen, limit }, |u| vec![u]);
+        let (all, part) = (get(None), get(seen));
+        let Some(s) = part else {
+            none += 1;
+            continue;
+        };
+        assert!(s.size.0.max(s.size.1) <= limit, "{n}: {:?}", s.size);
+        // so small as a whole that nothing of it would be left
+        let kept = all.as_ref().map_or(0.0, |a| a.kept);
+        assert!(s.kept >= kept, "{n}: {} and as a whole {kept}", s.kept);
+        assert!((s.size.0 * s.size.1) as f32 <= (canvas.0 * canvas.1) * 4.1 + 1e4, "{n}: {:?} for {canvas:?}", s.size);
+        assert!(s.rect.iter().chain(&s.all).all(|v| v.is_finite()), "{n}: {:?}", s.rect);
+        cut += all.is_none_or(|a| a.size != s.size) as usize;
+        let of = s.part();
+        for i in 0..9 {
+            let Some([a, b]) = u.find(canvas.0 * (i % 3) as f32 / 2.0, canvas.1 * (i / 3) as f32 / 2.0) else { continue };
+            if a > u.crop[0] && a < u.crop[2] && b > u.crop[1] && b < u.crop[3] {
+                let slack = [2.0 / (natural.0 * scale * s.kept), 2.0 / (natural.1 * scale * s.kept)];
+                let inside = a > of[0] - slack[0] && b > of[1] - slack[1] && a < of[2] + slack[0] && b < of[3] + slack[1];
+                assert!(inside, "{n}: {a} {b} is seen and not in {of:?}");
+            }
+        }
+    }
+    println!("{cut} cut, {none} with nothing in them");
+    assert!(cut > 10_000 && none < 200_000);
+}
+
+/// Zooming in quickly takes few textures: those of sizes that are over stay for eight pictures.
+#[test]
+fn a_zoom_takes_few_textures() {
+    let d = dir("zoomsizes");
+    let gpu = Gpu::headless().unwrap();
+    let mut r = Renderer::new(gpu.clone());
+    let f = d.join("back.png");
+    make(&["-f", "lavfi", "-i", "testsrc2=s=1280x720", "-frames:v", "1", "-pix_fmt", "rgb24"], &f);
+    let mut p = Project { w: 1280, h: 720, ..Default::default() };
+    let id = put(&mut p, 0, &f, 0, 60, 0);
+    let c = p.clip_mut(id).unwrap();
+    for key in ["colour", "sharpen", "vignette", "glow"] {
+        c.add_effect(EffectKind::find(key).unwrap());
+    }
+    grade_tests::touch(&mut c.effects[0]);
+    c.anim(Param::Scale).keys = [(0, 1.0), (30, 10.0)].map(|(t, v)| Key { t, v, ease: Ease::Linear }).into();
+    let canvas = 1280 * 720 * 8;
+    let most = (0..=30)
+        .map(|f| {
+            assert!(r.draw(&p, f, (1280, 720), true));
+            (r.chain.shelf.bytes() as f32 / canvas as f32, r.chain.shelf.len())
+        })
+        .fold((0.0f32, 0), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+    println!("{:.1} canvases in {} textures at most", most.0, most.1);
+    assert!(most.0 < 20.0 && most.1 < 24, "{most:?}");
+    clear(&d);
+}
+
 /// Draws every look on every file: `SHEET="a.mp4 b.jpg" cargo test sheet_of_looks -- --ignored`, then shots/look-<file>-*.png.
 /// `ONLY=noir` draws one of them.
 #[test]

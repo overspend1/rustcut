@@ -23,7 +23,7 @@ const SLOWER: f64 = 0.5;
 
 const CROP: [Param; 4] = [Param::CropL, Param::CropT, Param::CropR, Param::CropB];
 
-fn bend(a: &mut Anim, f: impl Fn(f32) -> f32) {
+pub(super) fn bend(a: &mut Anim, f: impl Fn(f32) -> f32) {
     a.v = f(a.v);
     a.keys.iter_mut().for_each(|k| k.v = f(k.v));
 }

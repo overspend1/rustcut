@@ -292,6 +292,44 @@ impl EffectNow {
     fn lengths(&self, of: &[(&str, f32)]) -> f32 {
         of.iter().map(|(key, k)| self.get(key).abs() * k).sum()
     }
+    /// How far from a pixel it looks at most, in canvas heights: what is further away can be missing. None when it may need the
+    /// whole picture, as everything that bends it does.
+    pub fn reach(&self) -> Option<f32> {
+        let far = match self.kind.key {
+            "hide" => self.get("strength"),
+            "tilt_shift" | "sharpen" => self.get("radius"),
+            "halftone" => self.get("size") * 1.5,
+            "edges" => self.get("width"),
+            "denoise" => 0.03,
+            // two passes, the second one looks 0.6 times as far
+            "cartoon" => self.get("detail") * 1.6 + 0.002,
+            "bloom" => self.get("radius"),
+            "chroma_key" => 0.08 + self.get("shrink").abs() + self.get("soft"),
+            "blur" | "lens_blur" | "glow" | "pixelate" | "rgb_split" | "shadow" | "outline" | "long_shadow" => self.room(false),
+            "luma_key" | "deflicker" | "vignette" | "grain" | "posterise" | "rounded" | "flare" | "leaks" => 0.0,
+            "snow" | "rain" | "sparks" | "smoke" | "confetti" | "dust" => 0.0,
+            _ if self.kind.group == COLOUR => 0.0,
+            _ => return None,
+        };
+        Some(far)
+    }
+    /// The layer it lies on is turned by so many degrees, `to` says where its points go.
+    pub fn turned(&mut self, by: f32, to: &dyn Fn([f32; 2]) -> [f32; 2]) {
+        // the angle of these is how strong they are
+        let strength = ["spin_blur", "twirl"].contains(&self.kind.key);
+        for (v, now) in self.kind.values.iter().zip(&mut self.values) {
+            match v.kind {
+                ValueKind::Point => [now[0], now[1]] = to([now[0], now[1]]),
+                ValueKind::Angle if !strength => now[0] += by,
+                _ => {}
+            }
+        }
+        let (sin, cos) = by.to_radians().sin_cos();
+        for m in &mut self.masks {
+            m.centre = to(m.centre);
+            m.nodes.iter_mut().flatten().for_each(|p| *p = [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos]);
+        }
+    }
     /// how far it draws over the edge, in canvas heights. `solid`: the picture is a full rectangle.
     pub fn room(&self, solid: bool) -> f32 {
         match self.kind.room {

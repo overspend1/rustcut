@@ -226,10 +226,11 @@ fn stamp(path: &Path) -> Result<Stamp, String> {
 fn cached(of: (&Path, &[Stamp]), how: Heard, channels: u8, make: impl FnOnce(&Path, usize) -> Result<(), String>) -> Result<Pcm, String> {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
-    // the first number changes when sounds are decoded in another way
+    // it changes when sounds are decoded in another way, or timelines are mixed in another way
+    let way = if of.0.starts_with(TIMELINE) { 4 } else { 3 };
     match of.1 {
-        [(len, when)] => (3, of.0, len, when, how, channels).hash(&mut h),
-        all => (3, of.0, all, how, channels).hash(&mut h),
+        [(len, when)] => (way, of.0, len, when, how, channels).hash(&mut h),
+        all => (way, of.0, all, how, channels).hash(&mut h),
     }
     let file = cache_dir().join(format!("{:016x}.sound", h.finish()));
     let count = channels.max(2) as usize;
@@ -274,14 +275,20 @@ fn repaired(
 /// a copy with everything that was painted on the spectrogram done to it
 fn patch(from: &Pcm, to: &Path, repairs: &[Repair]) -> std::io::Result<()> {
     std::fs::write(to, bytemuck::cast_slice(from.all()))?;
-    if from.samples().is_empty() {
+    if from.all().is_empty() {
         return Ok(());
     }
     let f = std::fs::File::options().read(true).write(true).open(to)?;
     // SAFETY: nobody else knows this file before it gets its name
     let mut map = unsafe { MmapMut::map_mut(&f)? };
-    let whole = map.len() / 8 * 8;
-    repairs.iter().for_each(|r| repair(bytemuck::cast_slice_mut(&mut map[..whole]), r));
+    let all: &mut [f32] = bytemuck::cast_slice_mut(&mut map);
+    for r in repairs {
+        if from.channels == 2 {
+            repair(all, 2, [0, 1], r);
+        } else {
+            (0..from.channels).for_each(|c| repair(all, from.channels, [c; 2], r));
+        }
+    }
     map.flush()
 }
 

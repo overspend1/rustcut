@@ -184,6 +184,7 @@ fn steps_of(uv: vec2f) -> vec4f {
 - Colours are multiplied with their alpha. Use `pure(c)` for anything that bends brightness, and multiply again.
 - **Lengths** are made with `Value::length`, a part of the canvas height, and become pixels with `px(v.radius)`. Never use a number of pixels: the preview is smaller than the export.
 - **Something that looks around further than 16 pixels** wants `by("name", "radius")`: the pass draws on a smaller picture, so 33 samples are always enough. blur.wgsl shows it. The last pass is always at full size.
+- **How far it looks** goes into `EffectNow::reach`, when it does not need the whole picture. Without a line there a clip gets softer when it is zoomed in far. `a_clip_zoomed_in_far_stays_sharp` tries it.
 - **Something that draws outside the picture** needs `Room`. `Soft`: a full video keeps its edges and only transparent things spread (blur). `Open`: everything spreads (shadow).
 - **Something random** uses `random(cell, salt)` or `noise(p, salt)`, with `e.frame` in the salt when it moves. `e.time` is in seconds. Never `fract(sin(...))`, every graphics card has its own idea of it.
 - For DirectX: `textureSampleLevel` only (the helpers do), and loops with a fixed end of 64 at most.

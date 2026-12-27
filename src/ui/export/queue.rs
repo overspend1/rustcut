@@ -89,9 +89,7 @@ impl State {
 
 pub(super) fn begin(ed: &mut Editor, st: &mut State, p: &Arc<Project>, set: Settings) {
     ed.settings.export.folder = PathBuf::from(st.folder.trim());
-    if let Err(e) = ed.settings.save() {
-        ed.complain(e);
-    }
+    ed.save_settings();
     add(ed, st, p, set);
 }
 

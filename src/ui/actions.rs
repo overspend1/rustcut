@@ -837,9 +837,7 @@ impl Editor {
             },
             Action::ScrubSound => {
                 self.settings.scrub_sound = !self.settings.scrub_sound;
-                if let Err(e) = self.settings.save() {
-                    self.complain(e);
-                }
+                self.save_settings();
             }
             Action::Magnetic => {
                 let p = self.edit();

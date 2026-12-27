@@ -85,3 +85,50 @@ fn adjustment_layers_work_on_what_is_below() {
     assert!(shot(&q, 15).chunks(4).all(|c| c[..3] == [0; 3]));
     crate::media::tests::clear(&d);
 }
+
+/// Turned by 90 degrees, what was on the right of the layer is below, and the other way round for one without it.
+#[test]
+fn effects_turn_with_their_layer() {
+    let d = dir("adjust-turned");
+    let gpu = Gpu::headless().unwrap();
+    let mut r = Renderer::new(gpu.clone());
+    let f = d.join("white.png");
+    make(&["-f", "lavfi", "-i", "color=white:s=640x360", "-frames:v", "1", "-pix_fmt", "rgb24"], &f);
+    let mut p = Project { w: 640, h: 360, magnetic: false, ..Default::default() };
+    put(&mut p, 0, &f, 0, 60, 0);
+    let id = p.id();
+    p.place_on_top(Clip::new(id, Kind::Adjust, 0, 60));
+    let mut black = |p: &Project| {
+        assert!(r.draw(p, 3, SIZE, true));
+        let px = r.grab(false).read(&gpu).unwrap();
+        let on: Vec<[usize; 2]> = (0..640 * 360).filter(|i| px[i * 4] < 128).map(|i| [i % 640, i / 640]).collect();
+        assert!(!on.is_empty(), "nothing is black");
+        [0, 1].map(|k| [on.iter().map(|p| p[k]).min().unwrap() as i32, on.iter().map(|p| p[k]).max().unwrap() as i32])
+    };
+    let same = |a: [[i32; 2]; 2], b: [[i32; 2]; 2]| {
+        assert!(a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| (a - b).abs() <= 2), "{a:?} instead of {b:?}")
+    };
+    // a black box 80 wide and 40 high, 128 to the right of the middle
+    let c = p.clip_mut(id).unwrap();
+    c.add_effect(EffectKind::find("hide").unwrap());
+    for (key, part, v) in
+        [("kind", 0, 2.0), ("shape", 0, 1.0), ("soft", 0, 0.0), ("width", 0, 80.0 / 360.0), ("height", 0, 40.0 / 360.0), ("centre", 0, 0.2)]
+    {
+        let s = c.effects[0].slot(key, part).unwrap();
+        c.anim_mut(s).unwrap().v = v;
+    }
+    same(black(&p), [[408, 487], [160, 199]]);
+    p.clip_mut(id).unwrap().anim(Param::Rotation).v = 90.0;
+    same(black(&p), [[300, 339], [268, 347]]);
+    // and one that is everywhere, with a mask
+    let c = p.clip_mut(id).unwrap();
+    let s = c.effects[0].slot("other", 0).unwrap();
+    c.anim_mut(s).unwrap().v = 1.0;
+    let mut m = Mask::new(1, Form::Rectangle, [16.0 / 9.0, 1.0]);
+    for (key, v) in [("width", 80.0 / 360.0), ("height", 40.0 / 360.0), ("centre", -0.2)] {
+        m.values.insert(key.into(), [v, 0.0][..=(key == "centre") as usize].iter().map(|v| Anim { v: *v, ..Default::default() }).collect());
+    }
+    c.effects[0].masks = vec![m];
+    same(black(&p), [[300, 339], [12, 91]]);
+    crate::media::tests::clear(&d);
+}

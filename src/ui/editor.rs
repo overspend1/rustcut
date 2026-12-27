@@ -831,7 +831,7 @@ impl Editor {
                 self.say(tf!("rustcut was updated to {now}"));
             }
             self.settings.last_version = now.into();
-            let _ = self.settings.save();
+            self.save_settings();
         }
         // a build from the source is newer than any release
         if !cfg!(debug_assertions) || std::env::var_os("RUSTCUT_RELEASES").is_some() {
@@ -933,7 +933,14 @@ impl Editor {
         self.toasts.push((t!(&text.into()).into(), false, Instant::now()));
     }
     pub fn complain(&mut self, text: impl Into<String>) {
-        self.toasts.push((t!(&text.into()).into(), true, Instant::now()));
+        let text: String = t!(&text.into()).into();
+        self.toasts.retain(|t| t.0 != text);
+        self.toasts.push((text, true, Instant::now()));
+    }
+    pub fn save_settings(&mut self) {
+        if let Err(e) = self.settings.save() {
+            self.complain(e);
+        }
     }
 
     pub fn look_for_ffmpeg(&mut self) {
@@ -1370,10 +1377,14 @@ fn what_comes_late_stays_out_of_the_next_project() {
 
     let next = Project { media: vec![file(2)], next_id: 3, ..Default::default() };
     ed.replace_project(next.clone(), None);
-    ed.toasts.clear();
     ed.import(vec!["2.wav".into()], Some(Drop { row: None, frame: 0 }));
-    late.into_iter().for_each(|m| ed.receive(m));
-    assert_eq!((&*ed.p, ed.importing, ed.toasts.len()), (&next, 1, 4), "the four that somebody chose a file for are told");
+    for m in late {
+        let chosen = matches!(m, Msg::Picked(..));
+        ed.toasts.clear();
+        ed.receive(m);
+        assert_eq!(ed.toasts.len(), chosen as usize, "only who chose a file is told");
+    }
+    assert_eq!((&*ed.p, ed.importing), (&next, 1));
     // its own still arrive
     for _ in 0..2 {
         let m = ed.rx.recv().unwrap();

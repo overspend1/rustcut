@@ -345,7 +345,8 @@ impl Mixer {
                 let t = p.strip(k).unwrap();
                 let own = t.id != 0 && by.contains(&t.id) && me.strips[k].peak > HEARD;
                 let inside = p.tracks.get(k).filter(|_| k != i).and_then(|t| me.inside(p, bank, t, frame(leads[k]), by, ready));
-                inside.unwrap_or(own) || any
+                // what an effect of the track has silenced lowers nothing
+                inside.map_or(own, |i| i && me.strips[k].peak > HEARD) || any
             });
             let duck = me.strips[i].ducked(&p.strip(i).unwrap().duck, heard);
             if me.tells {
@@ -385,7 +386,6 @@ impl Mixer {
     }
 
     /// Do the voices sound that are in the compound clip this track plays? None when it plays none, or there are none in it.
-    /// ponytail: effects of the track itself do not count, a gate for example. Mix them on a strip of their own if anybody misses it
     fn inside(&mut self, p: &Project, bank: &Bank, t: &Track, frame: f64, by: &[Id], ready: &mut bool) -> Option<bool> {
         let s = t.showing(frame.floor() as i64)?;
         let mut out = None;

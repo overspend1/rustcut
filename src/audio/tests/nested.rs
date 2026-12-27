@@ -387,3 +387,14 @@ fn nine_compound_clips_in_each_other_do_not_wait_for_ever() {
     std::thread::spawn(move || done.send(bank.wait_all(&p, &AtomicBool::new(false)).map(|all| all.len())));
     assert_eq!(wait.recv_timeout(Duration::from_secs(60)).unwrap(), Ok(1));
 }
+
+/// A gate on the track of a compound clip that lets nothing through: nobody hears a voice, so nothing is lowered.
+#[test]
+fn a_silenced_voice_lowers_nothing() {
+    let (mut s, title) = spoken("soundingate");
+    let id = s.compound(&[0, title]);
+    let t = s.p.find(id).unwrap().0;
+    levels(&s, [0.0, -12.0, 0.0]);
+    s.p.tracks[t].effects = vec![effect(Fx::Gate(Gate { threshold: 0.0, ..Default::default() }))];
+    levels(&s, [0.0; 3]);
+}
