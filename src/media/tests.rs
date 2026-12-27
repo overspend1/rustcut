@@ -839,6 +839,23 @@ fn a_picture_with_a_percent_sign_is_no_sequence() {
     assert_eq!(all.len(), 1);
     let c = &all[0].data[..3];
     assert!(c[0] < 10 && c[2] > 240, "blue is {c:?}");
+    let blue = |name: &str| {
+        let m = probe(&d.join(name)).unwrap();
+        let all = reel(&m, 0.0, 12.0);
+        let c = &all[0].data[..3];
+        assert!(c[0] < 10 && c[2] > 240, "{name}: blue is {c:?}");
+    };
+    // the folder counts too, and pictures of every kind
+    ["a%d", "a1", "100% done"].iter().for_each(|f| std::fs::create_dir_all(d.join(f)).unwrap());
+    for (name, other) in [("a%d/x.ppm", "a1/x.ppm"), ("b%03d.ppm", "b001.ppm")] {
+        for (name, colour) in [(name, [0, 0, 255]), (other, [255, 0, 0])] {
+            std::fs::write(d.join(name), [&b"P6 16 16 255\n"[..], &colour.repeat(256)].concat()).unwrap();
+        }
+        blue(name);
+    }
+    // this one is no number, so what is in it still decides and not its ending
+    std::fs::copy(d.join("100%d.png"), d.join("100% done/x.jpg")).unwrap();
+    blue("100% done/x.jpg");
     clear(&d);
 }
 
