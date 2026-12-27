@@ -1,7 +1,7 @@
 //! What one sees first: the last projects with a picture of each, and what was left after a crash. It lies over an
 //! empty project, so whatever one does goes there: dropping a file, a key, a menu. With the first change it is gone.
 use super::{Then, ago, clock};
-use crate::media::{Frame, cache_dir};
+use crate::media::{Frame, cache_dir, cache_subdir};
 use crate::model::{Kind, Project, replace_file};
 use crate::render::{Gpu, Renderer};
 use crate::ui::widgets::{big, chip, drop_frame, elide, empty, icons, main, ring};
@@ -92,6 +92,7 @@ impl Editor {
 
 /// Look at all projects, then make the pictures that are not there yet. Everything here can take long.
 fn look(recent: Vec<PathBuf>, drafts: Vec<Arc<Project>>, gpu: Gpu, cache: &Path, tx: &Sender<News>, wake: impl Fn()) {
+    let cache = cache_subdir(cache).ok();
     let mut todo: Vec<(What, Arc<Project>, Option<PathBuf>)> =
         drafts.into_iter().enumerate().map(|(i, p)| (What::Draft(i), p, None)).collect();
     let mut known = vec![];
@@ -105,18 +106,20 @@ fn look(recent: Vec<PathBuf>, drafts: Vec<Arc<Project>>, gpu: Gpu, cache: &Path,
         if let Some((p, m)) = found {
             let mut h = std::hash::DefaultHasher::new();
             (&path, m.modified().ok(), m.len()).hash(&mut h);
-            let file = cache.join(format!("{:016x}", h.finish()));
-            known.push(file.clone());
-            match read(&file) {
+            let file = cache.map(|dir| dir.join(format!("{:016x}", h.finish())));
+            known.extend(file.clone());
+            match file.as_deref().and_then(read) {
                 Some(f) => _ = tx.send(News::Picture(what, f)),
-                None => todo.push((what, Arc::new(p), Some(file))),
+                None => todo.push((what, Arc::new(p), file)),
             }
         }
         wake();
     }
-    let _ = std::fs::create_dir_all(cache);
-    for old in std::fs::read_dir(cache).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| !known.contains(p)) {
-        let _ = std::fs::remove_file(old);
+    for old in cache.and_then(|dir| std::fs::read_dir(dir).ok()).into_iter().flatten().flatten() {
+        let picture = old.file_name().to_str().is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+        if picture && old.file_type().is_ok_and(|t| t.is_file()) && !known.contains(&old.path()) {
+            let _ = std::fs::remove_file(old.path());
+        }
     }
     let mut r = None;
     for (what, p, file) in todo {
@@ -378,7 +381,8 @@ mod tests {
         p.save(&good).unwrap();
         let cache = d.join("pictures");
         std::fs::create_dir_all(&cache).unwrap();
-        std::fs::write(cache.join("old"), "x").unwrap();
+        std::fs::write(cache.join("0123456789abcdef"), "x").unwrap();
+        std::fs::write(cache.join("notes.txt"), "keep").unwrap();
         let gpu = Gpu::headless().unwrap();
         let run = |drafts: Vec<Arc<Project>>| {
             let (tx, rx) = channel();
@@ -404,7 +408,19 @@ mod tests {
             assert_eq!((pics.len(), pics[0].w, pics[0].h), (1, 120, 216), "round {round}");
             let middle = &pics[0].data[(108 * 120 + 60) * 4..][..3];
             assert!(middle[0] > 200 && middle[1] < 40, "{middle:?}");
-            assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
+            assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 2);
+            assert!(cache.join("notes.txt").exists());
+        }
+        #[cfg(unix)]
+        {
+            let other = d.join("other");
+            std::fs::rename(&cache, &other).unwrap();
+            std::fs::write(other.join("0123456789abcdef"), "keep").unwrap();
+            std::os::unix::fs::symlink(&other, &cache).unwrap();
+            assert!(run(vec![]).iter().any(|n| matches!(n, News::Picture(..))));
+            assert!(other.join("0123456789abcdef").exists());
+            std::fs::remove_file(&cache).unwrap();
+            std::fs::rename(&other, &cache).unwrap();
         }
         // Windows waits until the last ffmpeg has let go of it
         let gone = (0..500).any(|_| std::fs::remove_file(&film).is_ok() || std::thread::sleep(Duration::from_millis(10)) != ());

@@ -11548,6 +11548,24 @@ msgstr "Быстрее. Выключите, если картинка мерца
 msgid "Cache"
 msgstr "Кэш"
 
+msgid "Cache folder"
+msgstr "Папка кэша"
+
+msgid "The existing rustcut-cache folder does not belong to rustcut."
+msgstr "Папка rustcut-cache уже существует и не принадлежит rustcut."
+
+msgid "Choose a valid folder with no links or unexpected folders inside rustcut-cache."
+msgstr "Выберите подходящую папку без ссылок и посторонних папок внутри rustcut-cache."
+
+msgid "After restart: {}"
+msgstr "После перезапуска: {}"
+
+msgid "Restart to use the new folder. Old files stay where they are."
+msgstr "Перезапустите rustcut, чтобы использовать новую папку. Старые файлы останутся на месте."
+
+msgid "The chosen cache folder is unavailable, so rustcut is using the default folder for now."
+msgstr "Выбранная папка кэша недоступна, поэтому rustcut пока использует папку по умолчанию."
+
 msgid "rustcut keeps the sound of your files and small copies of your videos ready. It makes them again when they are needed."
 msgstr "rustcut держит наготове звук ваших файлов и маленькие копии видео. Если они понадобятся, он сделает их снова."
 

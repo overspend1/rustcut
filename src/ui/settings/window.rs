@@ -1,12 +1,14 @@
 use super::{UseProxies, config_dir, presets};
 use crate::fetch;
 use crate::lang;
-use crate::media::{HWACCEL, cache_dir, cache_size, clean_cache, limit_cache};
+use crate::media::{HWACCEL, cache_at, cache_dir, cache_size, clean_cache, limit_cache, prepare_cache};
+use crate::ui::files::Pick;
 use crate::ui::widgets::{dropdown, ring, room, scrolls, window};
 use crate::ui::{Action, Editor, Settings, export, fetching, keys, theme, updating};
 use crate::update::{self, Channel, State};
 use eframe::egui::{self, Align, DragValue, Key, Layout, Modifiers, RichText, TextEdit, Ui, vec2};
 use std::cell::RefCell;
+use std::io::ErrorKind;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -99,6 +101,7 @@ pub struct View {
     conflict: Option<(Action, String, Action)>,
     cache: Arc<AtomicU64>,
     busy: Arc<AtomicBool>,
+    folder: RefCell<Pick>,
     check: super::check::Check,
 }
 
@@ -108,6 +111,16 @@ pub fn show(ed: &mut Editor, ctx: &egui::Context) {
     if open && !v.was_open {
         v.saved = Some(ed.settings.clone());
         measure(&v, ctx, None);
+    }
+    if let Some(folder) = v.folder.get_mut().poll() {
+        match prepare_cache(&folder, true) {
+            Ok(_) => ed.settings.cache_folder = folder,
+            Err(e) => ed.complain(match e.kind() {
+                ErrorKind::AlreadyExists => t!("The existing rustcut-cache folder does not belong to rustcut.").into(),
+                ErrorKind::InvalidInput => t!("Choose a valid folder with no links or unexpected folders inside rustcut-cache.").into(),
+                _ => tf!("This folder can not be used: {e}", e = crate::model::plain(&e)),
+            }),
+        }
     }
     if open {
         window(ctx, "Settings", "settings", &mut open, 720.0, None, |ui| {
@@ -458,9 +471,22 @@ fn storage(ed: &mut Editor, v: &View, find: Find, ui: &mut Ui) {
     row(ui, find, "Use at most", "What was not used for longest is deleted first", |ui| {
         ui.add(DragValue::new(&mut ed.settings.cache_gb).range(1..=2000).suffix(t!(" GB")));
     });
-    row(ui, find, "Folder", &cache_dir().display().to_string(), |ui| {
+    let dir = cache_dir();
+    let next = cache_at(&ed.settings.cache_folder);
+    let mut about = dir.display().to_string();
+    if next != dir {
+        about.push('\n');
+        about.push_str(&tf!("After restart: {}", next.display()));
+    }
+    row(ui, find, "Cache folder", &about, |ui| {
         if ui.button(t!("Show folder")).clicked() {
-            export::open_with_system(&cache_dir());
+            export::open_with_system(&dir);
+        }
+        if ui.button(t!("Change")).on_hover_text(t!("Restart to use the new folder. Old files stay where they are.")).clicked() {
+            v.folder.borrow_mut().start(ui.ctx(), |d| d.pick_folder());
+        }
+        if !ed.settings.cache_folder.as_os_str().is_empty() && ui.button(t!("Reset")).clicked() {
+            ed.settings.cache_folder.clear();
         }
     });
     let here: Vec<_> = fetch::ALL.iter().filter(|i| i.state() != fetch::State::Absent).collect();

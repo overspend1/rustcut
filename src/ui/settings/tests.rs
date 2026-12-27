@@ -16,6 +16,27 @@ pub fn own_dir() -> PathBuf {
 }
 
 #[test]
+fn cache_folder_survives_another_window_and_can_be_reset() {
+    let d = crate::media::tests::dir("cache-setting");
+    let file = d.join("settings.json");
+    let mut s = read(r#"{"cache_gb":4}"#).0;
+    assert!(s.cache_folder.as_os_str().is_empty());
+    let mut one = Was::now(&s);
+    s.cache_folder = d.join("Кэш");
+    one.save(&file, &s, |_, _, _, _| None).unwrap();
+    let load = || read(&std::fs::read_to_string(&file).unwrap()).0;
+    let mut other = load();
+    assert_eq!(other.cache_folder, s.cache_folder);
+    let mut two = Was::now(&other);
+    s.cache_folder.clear();
+    one.save(&file, &s, |_, _, _, _| None).unwrap();
+    other.cache_gb = 8;
+    two.save(&file, &other, |_, _, _, _| None).unwrap();
+    assert_eq!(load(), Settings { cache_gb: 8, ..Default::default() });
+    crate::media::tests::clear(&d);
+}
+
+#[test]
 fn broken_files_keep_what_can_be_read() {
     let mut s = Settings { undo_steps: 77, ui_scale: 1.25, recent: vec!["/a/b.rustcut".into()], ..Default::default() };
     s.keys.insert(Action::Split, "S".into());
