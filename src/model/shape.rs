@@ -456,25 +456,28 @@ impl Clip {
         Some(ShapeNow { what: Lines::Form(Box::new(now)), from, to, half })
     }
 
+    /// how far its anchor is from the middle of a picture of this size
+    fn anchor_in(&self, t: f64, size: [f32; 2]) -> [f32; 2] {
+        [self.get(Param::AnchorX, t) / 2.0 * size[0], self.get(Param::AnchorY, t) / 2.0 * size[1]]
+    }
+
     /// After its middle went `by` in the picture, and the picture was `was` large, both in canvas heights: put the clip where
     /// everything that was there before is still at the same place of the canvas.
     fn hold(&mut self, t: f64, was: [f32; 2], by: [f32; 2], wide: f32) {
         let Some(now) = self.shape_at(t, wide).map(|s| s.size()) else { return };
         let flip = [self.flip_h, self.flip_v].map(|f| if f { -1.0 } else { 1.0 });
+        let before = self.anchor_in(t, was);
         let moves = |p: Param| self.drive(p.into()).is_some() || self.anim_at(p).is_some_and(|a| !a.keys.is_empty());
         if self.orient || [Param::Scale, Param::Width, Param::Height, Param::Rotation].into_iter().any(moves) {
-            // It goes on turning and growing around the point it did before, that is right in every frame. Else the anchor
-            // stays in the middle of what is there now.
-            let way = [0, 1].map(|i| by[i] * flip[i]);
+            // It goes on turning and growing around the point it did before, that is right in every frame. When that is too far
+            // away for an anchor only frame `t` is. Else the anchor stays in the middle of what is there now.
             for (i, p) in [Param::AnchorX, Param::AnchorY].into_iter().enumerate().filter(|(i, _)| now[*i] > 0.0) {
-                bend(self.anim(p), |v| (v * was[i] - 2.0 * way[i]) / now[i]);
+                let (low, high) = (p.info().min, p.info().max);
+                bend(self.anim(p), |v| ((v * was[i] - 2.0 * by[i] * flip[i]) / now[i]).clamp(low, high));
             }
-            bend(self.anim(Param::X), |v| v + way[0] / wide);
-            bend(self.anim(Param::Y), |v| v + way[1]);
-            return;
         }
-        let anchor = [self.get(Param::AnchorX, t) / 2.0, self.get(Param::AnchorY, t) / 2.0];
-        let grown = [0, 1].map(|i| anchor[i] * (now[i] - was[i]));
+        let after = self.anchor_in(t, now);
+        let grown = [0, 1].map(|i| after[i] - before[i]);
         let size = self.scales(t);
         let way = [0, 1].map(|i| (by[i] * flip[i] + grown[i]) * size[i]);
         let (sin, cos) = self.get(Param::Rotation, t).to_radians().sin_cos();

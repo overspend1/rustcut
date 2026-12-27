@@ -109,6 +109,44 @@ fn nothing_else_moves_in_any_frame() {
     }
 }
 
+/// The anchor would have to be far outside of what is left: then at least the frame one looks at stays.
+#[test]
+fn what_is_left_stays_where_one_looks() {
+    let key = |t, v| Key { t, v, ease: Ease::Linear };
+    let ink = |x: f32| Ink { colour: [255; 4], width: 0.02, erase: false, flat: false, points: vec![[x, 0.0, 1.0], [x + 0.1, 0.1, 1.0]] };
+    let mut c = Clip { kind: Kind::Shape(Figure::drawing()), ..preset("Box").clip(FPS) };
+    c.draw(0.0, ink(-0.6), WIDE);
+    c.draw(0.0, ink(0.6), WIDE);
+    c.anim(Param::Rotation).keys = vec![key(0, 0.0), key(60, 20.0)];
+    let first = |c: &Clip, t: f64| {
+        let s = c.shape_at(t, WIDE).unwrap();
+        let Lines::Ink(all, middle) = &s.what else { panic!() };
+        let g = |p| c.get(p, t);
+        let anchor = [g(Param::AnchorX) / 2.0 * s.size()[0], g(Param::AnchorY) / 2.0 * s.size()[1]];
+        let (sin, cos) = g(Param::Rotation).to_radians().sin_cos();
+        let [x, y] = [0, 1].map(|i| (all[0].points[0][i] - middle[i] - anchor[i]) * c.scales(t)[i]);
+        [g(Param::X) * WIDE + anchor[0] + x * cos - y * sin, g(Param::Y) + anchor[1] + x * sin + y * cos]
+    };
+    let was = first(&c, 30.0);
+    c.undraw(30.0, 1, WIDE);
+    assert!(c.anims().flat_map(|a| a.keys.iter().map(|k| k.v).chain([a.v])).all(f32::is_finite));
+    same(&[was], &[first(&c, 30.0)]);
+    // a point that made the outline ten times as large is pulled back
+    let mut c = preset("Lightning").clip(FPS);
+    c.anim(Param::Rotation).keys = vec![key(0, 0.0), key(60, 90.0)];
+    let mut pull = |by: f32| {
+        let was = points_at(&c, 30.0);
+        let size = c.shape_at(30.0, WIDE).unwrap().size();
+        c.shape_mut().unwrap().outline_mut().unwrap().reshape(30, |all| all[2][0] += by);
+        c.settle_outline(30.0, size, WIDE);
+        let (mut was, mut now) = (was, points_at(&c, 30.0));
+        (was.remove(2), now.remove(2));
+        same(&was, &now);
+    };
+    pull(9.0);
+    pull(-0.9);
+}
+
 #[test]
 fn an_outline_with_keys_does_not_shake() {
     let mut c = preset("Lightning").clip(FPS);
