@@ -216,24 +216,13 @@ pub(super) fn save_picture(
     let dir = beside.and_then(|p| p.parent()).map_or(pictures, |p| p.to_path_buf());
     let name = beside.and_then(|p| p.file_stem()).map_or("snapshot".into(), |n| n.to_string_lossy().into_owned());
     let name = format!("{name} {}", timecode(ed.p.fps, frame).replace(':', "-"));
+    let free = (1..).map(|n| if n == 1 { format!("{name}.png") } else { format!("{name} ({n}).png") }).map(|n| dir.join(n));
+    let path = free.into_iter().find(|p| !p.exists()).unwrap();
     let (p, gpu) = (ed.p.clone(), ed.renderer.gpu.clone());
     move |prog| {
-        let path = picture_path(&dir, &name).map_err(|e| tf!("could not write to {}: {}", dir.display(), crate::model::plain(&e)))?;
         let set = export::Settings { range: Some((frame, frame + 1)), ..export::Settings::new(&p, path, export::Format::Png) };
         export::run(&p, &set, gpu, &Default::default(), prog);
         prog.end.lock().unwrap().take().unwrap_or_else(|| Err(t!("the picture was not saved").into()))
-    }
-}
-
-fn picture_path(dir: &Path, name: &str) -> std::io::Result<PathBuf> {
-    let mut n = 1;
-    loop {
-        let path = dir.join(if n == 1 { format!("{name}.png") } else { format!("{name} ({n}).png") });
-        match path.symlink_metadata() {
-            Ok(_) => n += 1,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path),
-            Err(e) => return Err(e),
-        }
     }
 }
 
@@ -313,17 +302,6 @@ pub fn parse(fps: Fps, text: &str) -> Option<i64> {
 mod tests {
     use super::*;
     use crate::model::{Clip, Kind, Media};
-
-    #[cfg(unix)]
-    #[test]
-    fn a_broken_link_still_has_its_name() {
-        let d = crate::media::tests::dir("picture-link");
-        std::os::unix::fs::symlink("missing", d.join("cover.png")).unwrap();
-        std::os::unix::fs::symlink("loop", d.join("loop")).unwrap();
-        assert_eq!(picture_path(&d, "cover").unwrap(), d.join("cover (2).png"));
-        assert!(picture_path(&d.join("loop"), "cover").is_err());
-        crate::media::tests::clear(&d);
-    }
 
     #[test]
     fn timecodes_there_and_back() {

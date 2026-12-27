@@ -5380,7 +5380,7 @@ msgid "New project"
 msgstr "Новый проект"
 
 msgid "New thumbnail"
-msgstr "Новая миниатюра"
+msgstr "Новая обложка"
 
 msgid "New from a template"
 msgstr "Новый проект из шаблона"
@@ -7248,13 +7248,13 @@ msgid "The new project starts with a black background you can change."
 msgstr "В новом проекте будет чёрный фон. Его можно изменить."
 
 msgid "Finish recording or choosing files before making a thumbnail"
-msgstr "Чтобы создать миниатюру, сначала завершите запись или выбор файлов"
+msgstr "Чтобы создать обложку, сначала завершите запись или выбор файлов"
 
 msgid "Thumbnail"
-msgstr "Миниатюра"
+msgstr "Обложка"
 
 msgid "The project changed. Please make the thumbnail again."
-msgstr "Проект изменился. Создайте миниатюру ещё раз."
+msgstr "Проект изменился. Создайте обложку ещё раз."
 
 msgid "Add text or shapes, then choose Save this frame as a picture under View in the player."
 msgstr "Добавьте текст или фигуры, затем в меню «Вид» под плеером выберите «Сохранить этот кадр картинкой»."
