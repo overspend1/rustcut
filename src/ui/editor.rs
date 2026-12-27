@@ -1337,10 +1337,14 @@ fn what_comes_late_stays_out_of_the_next_project() {
 
     let next = Project { media: vec![file(2)], next_id: 3, ..Default::default() };
     ed.replace_project(next.clone(), None);
-    ed.toasts.clear();
     ed.import(vec!["2.wav".into()], Some(Drop { row: None, frame: 0 }));
-    late.into_iter().for_each(|m| ed.receive(m));
-    assert_eq!((&*ed.p, ed.importing, ed.toasts.len()), (&next, 1, 4), "the four that somebody chose a file for are told");
+    for m in late {
+        let chosen = matches!(m, Msg::Picked(..));
+        ed.toasts.clear();
+        ed.receive(m);
+        assert_eq!(ed.toasts.len(), chosen as usize, "only who chose a file is told");
+    }
+    assert_eq!((&*ed.p, ed.importing), (&next, 1));
     // its own still arrive
     for _ in 0..2 {
         let m = ed.rx.recv().unwrap();
