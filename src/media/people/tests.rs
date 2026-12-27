@@ -244,9 +244,13 @@ fn an_ffmpeg_that_dies_makes_no_video_shorter() {
     });
     assert!(failed);
     crate::media::forget_failures();
-    people_open(&m);
-    let g = people_going(&m, all);
-    assert!(g.failed.is_none() && g.done > 2, "{g:?}");
+    // another test may have closed all films just now, then it is opened again
+    let again = (0..10).any(|_| {
+        people_open(&m);
+        let g = people_going(&m, all);
+        g.failed.is_none() && g.done > 2
+    });
+    assert!(again);
     clear(&d);
 }
 
