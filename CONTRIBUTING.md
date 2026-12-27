@@ -17,7 +17,7 @@ What nobody is working on stands in [Up for grabs](https://github.com/rustcut/ru
 3. `cargo build --release` with a current stable Rust is enough, on Linux with the ALSA headers (`libasound2-dev`). The tests need ffmpeg: `cargo test`.
 4. Before you send it: `RUSTCUT_HOST=here tools/check.sh` checks the texts, the formatting and all tests on your own computer. No new warnings, and a test for new logic that fails when it breaks. If it can be seen, add a picture.
 
-Small pull requests about one thing get looked at quickest.
+Small pull requests about one thing get looked at quickest. Start from the branch `next` and send them there: it has what comes with the next version, `main` is the version that is out.
 
 ## What we have to be strict about
 
