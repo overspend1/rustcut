@@ -390,10 +390,10 @@ pub(super) fn on_canvas(all: &[Uniform]) -> Option<[f32; 4]> {
     Some(seen)
 }
 
-/// pixels of a sheet beyond the canvas grow by this many
-const STEP: f32 = 64.0;
+/// a sheet of a part of the picture begins at a multiple of this many pixels
+const STEP: f32 = 32.0;
 /// Pixels beyond what effects say they look at, and 1.3 times as far: the pixels of a smaller pass are large
-const EDGE: f32 = 40.0;
+const EDGE: f32 = 16.0;
 
 /// what of a clip gets into its sheet
 pub struct Fits {
@@ -420,20 +420,27 @@ pub fn sheet(
     let part = [r - l, b - t];
     let mut px = [natural.0 * scale, natural.1 * scale];
     let mut unit = canvas[1] * scale;
-    let around = 2.0 * room * unit;
-    // how much smaller it has to be to become this large
-    let shrunk = |wide: [f32; 2]| {
-        // as many pixels as the picture itself has are enough, but a photo has more than a graphics card can hold a few times
-        let most = canvas[0] * canvas[1] * (u.texel[0] * part[0] * u.texel[1] * part[1] / canvas[0] / canvas[1]).clamp(2.5, 4.0);
-        (most / (wide[0] * wide[1])).sqrt().min((limit as f32 - 8.0) / wide[0].max(wide[1])).min(1.0)
-    };
-    let whole = [0, 1].map(|i| px[i] * part[i] + around);
-    let mut k = shrunk(whole);
+    let whole = [0, 1].map(|i| px[i] * part[i] + 2.0 * room * unit);
+    // as many pixels as the picture itself has are enough, but a photo has more than a graphics card can hold a few times
+    let most = canvas[0] * canvas[1] * (u.texel[0] * part[0] * u.texel[1] * part[1] / canvas[0] / canvas[1]).clamp(2.5, 4.0);
+    let limit = limit as f32;
+    let mut k = (most / (whole[0] * whole[1])).sqrt().min((limit - 8.0) / whole[0].max(whole[1])).min(1.0);
     // too large as a whole, so what is off the canvas stays away
-    let seen = seen.filter(|_| k < 1.0).map(|(at, far)| (at, far * unit * 1.3 + EDGE));
-    if let Some((at, far)) = seen {
-        k = shrunk([0, 1].map(|i| ((at[i + 2] - at[i]) * px[i] + 2.0 * (far + STEP)).clamp(1.0, whole[i])));
-    }
+    let seen = seen.filter(|_| k < 1.0);
+    // how large it is then when everything is drawn `k` times as large
+    let window = |k: f32| {
+        let (at, far) = seen?;
+        Some([0, 1].map(|i| {
+            let need = (at[i + 2] - at[i]) * px[i] * k + 2.0 * (far * 1.3 * unit * k + EDGE) + STEP;
+            // few sizes, or every picture of a zoom would need textures of its own
+            (canvas[i] * 2f32.powf(((need / canvas[i]).log2() * 2.0).ceil() / 2.0)).round().min((whole[i] * k).ceil())
+        }))
+    };
+    let fits = |w: [f32; 2]| w[0] * w[1] <= most * 1.01 && w[0].max(w[1]) <= limit - 8.0;
+    // on a very small canvas what lies around it is more than all of the picture
+    let cut = (0..64).map(|n| 2f32.powf(n as f32 / -4.0)).find(|k| window(*k).is_none_or(fits)).filter(|new| *new > k);
+    let window = cut.and_then(&window);
+    k = window.and(cut).unwrap_or(k);
     px = px.map(|x| x * k);
     unit *= k;
     if !(0..2).all(|i| px[i] * part[i] >= 0.5) {
@@ -442,32 +449,37 @@ pub fn sheet(
     // whole pixels, so the edges stay sharp
     px = [0, 1].map(|i| (px[i] * part[i]).round().max(1.0) / part[i]);
     let pad = if room > 0.0 { (room * unit).ceil() + 2.0 } else { 0.0 };
-    let mut pad = [pad; 4];
+    let mut low = [l * px[0] - pad, t * px[1] - pad];
+    let mut high = [r * px[0] + pad, b * px[1] + pad];
     let mut crop = u.crop;
-    if let Some((at, far)) = seen {
-        // in steps, or every picture of a movement would need textures of a new size
-        let step = |v: f32, i: usize, way: f32| crop[i] + ((v - crop[i]) * px[i] / STEP + way * far * k / STEP).floor() * STEP / px[i];
-        let (low, high) = ([0, 1].map(|i| step(at[i], i, -1.0)), [0, 1].map(|i| step(at[i + 2], i, 1.0) + STEP / px[i]));
-        crop = [low[0].clamp(l, r), low[1].clamp(t, b), high[0].clamp(l, r), high[1].clamp(t, b)];
+    if let Some((window, (at, far))) = window.zip(seen) {
+        for i in 0..2 {
+            let from = at[i] * px[i] - far * 1.3 * unit - EDGE;
+            // on a grid of the picture, or passes of half the size would shimmer when it moves
+            let on = low[i] + ((from - low[i]) / STEP).floor() * STEP;
+            let size = window[i].min(high[i] - low[i]);
+            let on = on.min(high[i] - size).max(low[i]);
+            (low[i], high[i]) = (on, on + size);
+            crop[i] = crop[i].max(low[i] / px[i]);
+            crop[i + 2] = crop[i + 2].min(high[i] / px[i]);
+        }
         if crop[0] >= crop[2] || crop[1] >= crop[3] {
             return None;
         }
-        // where it is cut there is enough around it already
-        pad = [0, 1, 2, 3].map(|i| if crop[i] == u.crop[i] { pad[i] } else { 0.0 });
     }
     let flat = Uniform { crop, more: [1.0, u.more[1], u.more[2], u.more[3]], texel: u.texel, ..Uniform::PLAIN };
     let mut parts = split(Uniform { ax: [px[0], 0.0, 0.0, px[1]], ..flat });
-    let mut low = [crop[0] * px[0], crop[1] * px[1]];
-    let mut high = [crop[2] * px[0], crop[3] * px[1]];
     if parts.len() != 1 {
+        (low, high) = (low.map(|v| v + pad), high.map(|v| v - pad));
         // letters fly about. In steps, or every picture would need a texture of a new size
         for (i, v) in parts.iter().flat_map(|p| p.corners()).flat_map(|c| [(0, c[0]), (1, c[1])]).filter(|c| c.1.is_finite()) {
             low[i] = low[i].min(((v - low[i]) / 64.0).floor() * 64.0 + low[i]).max(-unit);
             high[i] = high[i].max(((v - high[i]) / 64.0).ceil() * 64.0 + high[i]).min(px[i] + unit);
         }
+        (low, high) = (low.map(|v| v - pad), high.map(|v| v + pad));
     }
-    let size = [0, 1].map(|i| ((high[i] - low[i]).round() + pad[i] + pad[i + 2]).clamp(1.0, limit as f32));
-    let at = [pad[0] - low[0], pad[1] - low[1]];
+    let size = [0, 1].map(|i| (high[i] - low[i]).round().clamp(1.0, limit));
+    let at = low.map(|v| -v);
     for p in &mut parts {
         p.shift(1.0, at);
         (p.origin[2], p.origin[3]) = (size[0], size[1]);
