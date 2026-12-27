@@ -4,10 +4,13 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
+/// A new folder for a test. Two that chose the same name each get their own, or the first to end deletes the other's.
 pub fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("rustcut-{name}-{}", std::process::id()));
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let d = std::env::temp_dir().join(format!("rustcut-{name}-{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
