@@ -226,10 +226,11 @@ fn stamp(path: &Path) -> Result<Stamp, String> {
 fn cached(of: (&Path, &[Stamp]), how: Heard, channels: u8, make: impl FnOnce(&Path, usize) -> Result<(), String>) -> Result<Pcm, String> {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
-    // the first number changes when sounds are decoded in another way
+    // it changes when sounds are decoded in another way, or timelines are mixed in another way
+    let way = if of.0.starts_with(TIMELINE) { 4 } else { 3 };
     match of.1 {
-        [(len, when)] => (3, of.0, len, when, how, channels).hash(&mut h),
-        all => (3, of.0, all, how, channels).hash(&mut h),
+        [(len, when)] => (way, of.0, len, when, how, channels).hash(&mut h),
+        all => (way, of.0, all, how, channels).hash(&mut h),
     }
     let file = cache_dir().join(format!("{:016x}.sound", h.finish()));
     let count = channels.max(2) as usize;

@@ -75,11 +75,14 @@ pub(super) fn usual(name: &str) -> bool {
     ["Video ", "Audio "].iter().any(|w| name.strip_prefix(w).is_some_and(|n| n.parse::<u32>().is_ok()))
 }
 
+/// begins the path of what is mixed and not a file
+pub const TIMELINE: &str = "<timeline>";
+
 impl Media {
     /// Stands for its file wherever sounds are kept by path. No file is called like that. `sound` stands for all that can be
     /// heard in it, so another sound is another file.
     fn line_path(id: Id, sound: u64) -> PathBuf {
-        PathBuf::from(format!("<timeline>/{id}/{sound:016x}"))
+        PathBuf::from(format!("{TIMELINE}/{id}/{sound:016x}"))
     }
     /// has a timeline inside instead of a file
     pub fn is_line(&self) -> bool {
