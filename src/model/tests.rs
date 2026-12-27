@@ -2958,7 +2958,7 @@ fn a_file_with_the_largest_numbers_there_are() {
             c.masks[n].values.insert(v.into(), vec![wild.clone()]);
         }
     }
-    [Param::X, Param::Scale, Param::Rotation].map(|k| c.params.insert(k, wild.clone()));
+    c.params.extend([Param::X, Param::Scale, Param::Rotation].map(|k| (k, wild.clone())));
     p.check().unwrap();
     let c = p.clip(ids[0]).unwrap();
     assert_eq!(c.masks.iter().map(|m| m.id).collect::<BTreeSet<_>>().len(), 3);
